@@ -40,11 +40,11 @@ export function Schemat({ p, m, zazn, onKomora }: { p: Projekt; m: Modul; zazn?:
   const Y = (y: number) => m.h - y
   const ks = polozenia(p, m)
   const g = Math.max(m.w, m.h) / 170
+  const pr = profil(p, m)
   return (
     <svg className="schemat" viewBox={`${-g * 2} ${-(m.blat ? BLAT : 0) - g * 2} ${m.w + g * 4} ${m.h + (m.blat ? BLAT : 0) + g * 4}`} strokeWidth={g * 0.55} role="group" aria-label="Schemat wnętrza szafki">
       {m.blat && <rect className="plyta" x={0} y={-BLAT} width={m.w} height={BLAT} />}
       <rect className="plyta" x={0} y={0} width={m.w} height={m.h - m.cokol} />
-      {(() => { const pr = profil(p, m); return pr && <path className="plyta" d={`M0 0L${pr.map(([x, y]) => `${x} ${m.h - y}`).join('L')}L${m.w} 0Z`} style={{ fill: 'var(--papier)' }} /> })()}
       {m.cokol > 0 && <rect x={t} y={m.h - m.cokol} width={m.w - 2 * t} height={m.cokol} className="cokol" />}
       {ks.map((q) => (
         <g key={q.komora.id} className="komora" role={onKomora && 'button'} tabIndex={onKomora && 0} aria-pressed={zazn === q.komora.id} aria-label={`Komora ${q.si + 1}.${q.ki + 1}: ${wyp(q.komora.typ).nazwa}`}
@@ -53,6 +53,13 @@ export function Schemat({ p, m, zazn, onKomora }: { p: Projekt; m: Modul; zazn?:
           <g className="srodek"><Wnetrze q={q} t={t} Y={Y} /></g>
         </g>
       ))}
+      {pr && (
+        // to, co wystaje ponad skos, jest zasłonięte, a krawędź skosu narysowana na wierzchu
+        <g style={{ pointerEvents: 'none' }}>
+          <path stroke="none" style={{ fill: 'var(--papier)' }} d={`M${-g * 2} ${-g * 2}L${m.w + g * 2} ${-g * 2}L${m.w + g * 2} ${m.h - pr[pr.length - 1][1]}L${[...pr].reverse().map(([x, y]) => `${x} ${m.h - y}`).join('L')}L${-g * 2} ${m.h - pr[0][1]}Z`} />
+          <path d={`M${pr.map(([x, y]) => `${x} ${m.h - y}`).join('L')}`} strokeWidth={g} />
+        </g>
+      )}
     </svg>
   )
 }
