@@ -1,6 +1,6 @@
 import { dekor, gruboscPlyty } from './dekory'
 import { elem, naW, wyp } from './katalog'
-import type { ElementSciany, Komora, Modul, Projekt, Rog, Sekcja, Skos, StronaSkosu, WymiarySkosu, TypElementu, TypNaWierzchu, TypWnetrza } from './typy'
+import type { ElementSciany, Komora, Modul, Projekt, Rog, Sekcja, Skos, StronaSkosu, WymiarySkosu, TypElementu, TypFrontu, TypNaWierzchu, TypWnetrza } from './typy'
 
 let licznik = 0
 export const nowyId = () => Date.now().toString(36).slice(-5) + (licznik++).toString(36) + Math.random().toString(36).slice(2, 5)
@@ -169,6 +169,46 @@ export function gruboscPodSkosem(pr: Profil, t: number) {
   for (let i = 1; i < pr.length; i++) if (pr[i][0] - pr[i - 1][0] > 1) k = Math.max(k, Math.abs((pr[i][1] - pr[i - 1][1]) / (pr[i][0] - pr[i - 1][0])))
   return t * Math.hypot(1, k)
 }
+/* Skrzydło otworzy się pod skosem tylko wtedy, gdy wisi na swojej wyższej krawędzi:
+   każdy jego punkt przechodzi wtedy pod coraz wyższy sufit. */
+export interface DrzwiPodSkosem { typ: TypFrontu | 'lamaneLewe' | 'lamanePrawe'; /** żadna krawędź nie jest najwyższa, np. szczyt wypada w środku skrzydła */ zablokowane?: boolean }
+/** Jak naprawdę wiszą drzwi zajmujące x0…x1 i sięgające do y1. Bez skosu tak, jak wybrał użytkownik. */
+export function drzwiPodSkosem(pr: Profil | null, front: TypFrontu, x0: number, x1: number, y1: number): DrzwiPodSkosem {
+  if (!pr || front === 'brak' || front === 'zaslepka' || zakresGory(pr, x0, x1)[0] >= y1 - 0.5) return { typ: front }
+  const gora = (x: number) => Math.min(y1, goraW(pr, x))
+  const maks = (a: number, b: number) => Math.min(y1, zakresGory(pr, a, b)[1])
+  const lewa = (a: number, b: number) => maks(a, b) <= gora(a) + 2, prawa = (a: number, b: number) => maks(a, b) <= gora(b) + 2
+  const sr = (x0 + x1) / 2
+  if (front === 'para' && lewa(x0, sr) && prawa(sr, x1)) return { typ: 'para' }
+  const L = lewa(x0, x1), P = prawa(x0, x1)
+  if (!L && !P) return { typ: front === 'klapa' ? 'lewe' : front, zablokowane: true }
+  // szerokie drzwi składają się na pół, bo na środku nie ma do czego przykręcić zawiasów
+  if (x1 - x0 > MAX_SKRZYDLO) return { typ: L ? 'lamaneLewe' : 'lamanePrawe' }
+  if (front === 'prawe') return { typ: P ? 'prawe' : 'lewe' }
+  return { typ: L ? 'lewe' : 'prawe' }
+}
+const MAX_SKRZYDLO = 620
+
+/** Grupy sąsiednich komór sekcji zakrywane jednymi drzwiami. */
+export function grupyDrzwi(m: Modul, s: Sekcja, qs: PolozenieKomory[]): [PolozenieKomory, PolozenieKomory][] {
+  const zakryta = (q?: PolozenieKomory) => !!q && !wlasnyFront(m, q.komora) && !otwartaKomora(s, q.komora)
+  const wynik: [PolozenieKomory, PolozenieKomory][] = []
+  let start: PolozenieKomory | null = null
+  qs.forEach((q, i) => {
+    if (zakryta(q) && !start) start = q
+    if (start && !zakryta(qs[i + 1])) { wynik.push([start, q]); start = null }
+  })
+  return wynik
+}
+/** Drzwi szafki, które pod skosem wiszą inaczej, niż wybrano. */
+export function drzwiZeSkosem(p: Projekt, m: Modul): { sekcja: Sekcja; x0: number; x1: number; d: DrzwiPodSkosem }[] {
+  const pr = profil(p, m)
+  if (!pr || m.przesuwne) return []
+  const ks = polozenia(p, m)
+  return m.sekcje.flatMap((s) => grupyDrzwi(m, s, ks.filter((q) => q.sekcja.id === s.id)).map(([a, b]) => ({ sekcja: s, x0: a.fx0, x1: a.fx1, d: drzwiPodSkosem(pr, s.front, a.fx0, a.fx1, b.fy1) })))
+    .filter((q) => q.d.typ !== q.sekcja.front || q.d.zablokowane)
+}
+
 /** Po zmianie skosu albo przesunięciu szafki wnętrze dopasowuje się do nowej wysokości. */
 export const przeliczWszystko = (p: Projekt) => p.moduly.forEach((m) => przelicz(p, m))
 
@@ -697,7 +737,6 @@ export function ostrzezenia(p: Projekt, m: Modul): { tekst: string }[] {
       if (q.y1 > dol + 1 && (wlasny || dol - q.y0 < wyp(q.komora.typ).h[0])) wynik.push({ tekst: `„${wyp(q.komora.typ).nazwa}” wchodzi w skos. Wstaw tam półki, obniż to albo przesuń szafkę dalej od skosu.` })
     }
     for (const q of polozenia(p, m)) if (q.ki === 0 && q.sekcja.naWierzchu && Math.min(sufit(p, m.sciana, m.x + q.x0), sufit(p, m.sciana, m.x + q.x1)) < m.y + pelnaWysokosc(m) + LUZ_SKOSU) wynik.push({ tekst: `„${naW(q.sekcja.naWierzchu).nazwa}” wchodzi w skos. Przenieś to na szafkę dalej od skosu.` })
-    if (m.sekcje.some((s) => s.front === 'klapa')) wynik.push({ tekst: 'Klapa otwierana do góry nie zadziała pod skosem. Wybierz zwykłe drzwi.' })
   }
   for (const s of m.sekcje) for (const k of s.komory) {
     const b = sprawdz(p, m, s, k, k.typ)

@@ -1,5 +1,5 @@
 import type { Modul, Projekt, TypNaWierzchu, TypWnetrza } from './typy'
-import { dodajNarozna, WYSPA, kolidujeModul, obszar, przejscie, ostrzezenia, polozenia, przelicz, rogiProjektu, scianyProjektu } from './uklad'
+import { dodajNarozna, drzwiZeSkosem, profil, tnijPion, zakresGory, WYSPA, kolidujeModul, obszar, przejscie, ostrzezenia, polozenia, przelicz, rogiProjektu, scianyProjektu } from './uklad'
 import { ponumerowane } from './czesci'
 
 export interface Uwaga {
@@ -72,6 +72,19 @@ export function kontrola(p: Projekt): Uwaga[] {
 
   for (const m of p.moduly) {
     for (const o of ostrzezenia(p, m)) u.push({ tekst: `Szafka ${nr.get(m.id)}: ${o.tekst}`, modul: m.id, sciana: m.sciana })
+    for (const { sekcja, x0, x1, d } of drzwiZeSkosem(p, m)) {
+      const lamane = d.typ === 'lamaneLewe' || d.typ === 'lamanePrawe'
+      if (!d.zablokowane && !lamane) continue
+      // ścianka staje pod szczytem dachu, a gdy skos jest jeden, na środku
+      const pr = profil(p, m)!, maks = zakresGory(pr, x0, x1)[1], szczyt = pr.filter(([x, y]) => x > x0 + 100 && x < x1 - 100 && y > maks - 2).map((q) => q[0])
+      const x = d.zablokowane && szczyt.length ? szczyt[Math.floor(szczyt.length / 2)] : (x0 + x1) / 2
+      u.push({
+        tekst: d.zablokowane ? `Szafka ${nr.get(m.id)}: tych drzwi nie da się otworzyć, bo najwyższy punkt wypada w ich środku i zahaczą o skos. Dodaj ściankę, żeby miały na czym wisieć.`
+          : `Szafka ${nr.get(m.id)}: drzwi pod skosem składają się na pół, bo tylko z wyższej strony mają na czym wisieć. Ze ścianką w środku będą to dwa osobne, mocniejsze skrzydła.`,
+        modul: m.id, sciana: m.sciana,
+        popraw: { nazwa: 'Dodaj ściankę', f: (q) => { const n = q.moduly.find((b) => b.id === m.id)!, s = n.sekcje.find((b) => b.id === sekcja.id)!; return tnijPion(q, n, s, x) && !kolidujeModul(q, n) } },
+      })
+    }
     if (!m.rog && m.sekcje.some((s) => s.w > MAX_POLKA && s.komory.some((k) => k.typ === 'polki' && k.n > 0))) u.push({
       tekst: `Szafka ${nr.get(m.id)}: półka szersza niż ${MAX_POLKA / 10} cm może się ugiąć pod ciężarem. Dodaj ściankę.`, modul: m.id, sciana: m.sciana,
     })

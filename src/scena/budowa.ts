@@ -220,7 +220,7 @@ export const czas = (o: number, po?: boolean) => {
 export function otworz(b: Bryla, o: number) {
   for (const { o: g, r } of b.ruchy) {
     const baza = g.userData.baza as THREE.Vector3
-    if (r.typ === 'zawias') g.rotation.y = (r.kat0 ?? 0) + r.kat * (r.rodzic !== undefined ? 1.5 : 1.75) * czas(o)
+    if (r.typ === 'zawias') g.rotation.y = (r.kat0 ?? 0) + r.kat * (r.maks ?? (r.rodzic !== undefined ? 1.5 : 1.75)) * czas(o)
     else if (r.typ === 'obrot') g.rotation.y = r.kat * czas(o, true)
     else if (r.typ === 'klapa') g.rotation.x = r.kier * 1.5 * czas(o)
     else if (r.typ === 'wysuw') g.position.z = baza.z + r.dz * MM * czas(o, r.po)

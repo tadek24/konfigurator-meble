@@ -1,6 +1,6 @@
 import { elem, wyp } from '../model/katalog'
 import type { Modul, Projekt } from '../model/typy'
-import { BLAT, grubKorpusu, obszar, polozenia, profil, sufit, wysokoscSciany, zalamania, wlasnyFront, type PolozenieKomory } from '../model/uklad'
+import { BLAT, drzwiPodSkosem, grubKorpusu, obszar, polozenia, profil, sufit, wysokoscSciany, zalamania, wlasnyFront, type PolozenieKomory } from '../model/uklad'
 
 /** Rysunek wnętrza komory, uproszczony jak na szkicu. Współrzędne w mm, y w dół. */
 function Wnetrze({ q, t, Y }: { q: PolozenieKomory; t: number; Y: (y: number) => number }) {
@@ -117,6 +117,8 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
             else fronty.push({ x: q.fx0, y: q.fy0, w, h, otw: m.zRogu ? 'rog' : f, sek: q.sekcja.id } as (typeof fronty)[0])
           }
         }
+        // kierunek otwierania taki, jaki wyjdzie pod skosem, a nie taki, jaki wybrano
+        if (pr) for (const f of fronty) if (f.otw === 'lewe' || f.otw === 'prawe' || f.otw === 'para' || f.otw === 'klapa') f.otw = drzwiPodSkosem(pr, f.otw, f.x, f.x + f.w, f.y + f.h).typ
         return (
           <g key={m.id} transform={`translate(${m.x} ${Y(m.y + m.h)})`}>
             {obrys && <clipPath id={`skos-${m.id}`}><path d={obrys} /></clipPath>}
@@ -128,10 +130,10 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
               return (
                 <g key={i}>
                   <rect x={f.x} y={y} width={f.w} height={f.h} className={f.otw === 'wneka' ? 'wneka' : f.otw === 'agd' ? 'agd' : 'front'} />
-                  {f.otw === 'lewe' && <path className="otw" d={`M${f.x + f.w} ${y}L${f.x} ${y + f.h / 2}L${f.x + f.w} ${y + f.h}`} />}
-                  {f.otw === 'prawe' && <path className="otw" d={`M${f.x} ${y}L${f.x + f.w} ${y + f.h / 2}L${f.x} ${y + f.h}`} />}
+                  {(f.otw === 'lewe' || f.otw === 'lamaneLewe') && <path className="otw" d={`M${f.x + f.w} ${y}L${f.x} ${y + f.h / 2}L${f.x + f.w} ${y + f.h}`} />}
+                  {(f.otw === 'prawe' || f.otw === 'lamanePrawe') && <path className="otw" d={`M${f.x} ${y}L${f.x + f.w} ${y + f.h / 2}L${f.x} ${y + f.h}`} />}
                   {f.otw === 'para' && <path className="otw" d={`M${sr} ${y}L${f.x} ${y + f.h / 2}L${sr} ${y + f.h}L${f.x + f.w} ${y + f.h / 2}Z`} />}
-                  {f.otw === 'para' && <path d={`M${sr} ${y}V${y + f.h}`} />}
+                  {(f.otw === 'para' || f.otw?.startsWith('lamane')) && <path d={`M${sr} ${y}V${y + f.h}`} />}
                   {f.otw === 'klapa' && <path className="otw" d={`M${f.x} ${y + f.h}L${sr} ${y}L${f.x + f.w} ${y + f.h}`} />}
                   {f.otw === 'przes' && <path className="otw" d={`M${sr - 120} ${y + f.h / 2}h240m-50 -50l50 50l-50 50`} />}
                 </g>

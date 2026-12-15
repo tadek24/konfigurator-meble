@@ -4,7 +4,7 @@ import { ELEMENTY, KOLORY_OKUC, KOLORY_SCIAN, NA_WIERZCHU, UCHWYTY, WYPOSAZENIE,
 import { SZABLONY, zSzablonu, nowyProjekt, zastosujSzablon } from '../model/szablony'
 import type { StronaSkosu, WymiarySkosu, ElementSciany, Komora, Modul, Projekt, Rola, Sekcja, TypFrontu, TypNaWierzchu, TypWnetrza, Uklad, Wykonczenie } from '../model/typy'
 import {
-  BLAT, NAZWY_WARIANTU, WYSOKOSC, WYSPA, dodajNarozna, nazwaKonca, wolneKonce, wysokoscSciany, wyspaPasuje, dosunRogi, elementPasuje, granice, kolidujeModul, komora, minRamie, rogSzafki, rogiProjektu, szafkaZProstokata, wariantyRogu, wszystkoSieMiesci, zamienNaNarozna, zmienSciane, nazwySciany, nowyId, ostrzezenia, plytaModulu, podzielKomore, podzielSekcje, przelicz, scianyProjektu, sekcja, sprawdz,
+  BLAT, NAZWY_WARIANTU, WYSOKOSC, WYSPA, dodajNarozna, nazwaKonca, wolneKonce, wysokoscSciany, wyspaPasuje, dosunRogi, drzwiZeSkosem, elementPasuje, granice, kolidujeModul, komora, minRamie, rogSzafki, rogiProjektu, szafkaZProstokata, wariantyRogu, wszystkoSieMiesci, zamienNaNarozna, zmienSciane, nazwySciany, nowyId, ostrzezenia, plytaModulu, podzielKomore, podzielSekcje, przelicz, scianyProjektu, sekcja, sprawdz,
   sprawdzWierzch, wlasnyFront, wolneMiejsce, wstaw, type Blad,
 } from '../model/uklad'
 import { miniatura, obrazAkcesorium } from '../scena/miniatury'
@@ -350,6 +350,7 @@ function WnetrzePanel({ p, m, komoraId }: { p: Projekt; m: Modul; komoraId: stri
     else q.sekcje = q.sekcje.filter((b) => b.id !== s.id)
     przelicz(pp, q)
   }, { komora: null })
+  const podSkosem = drzwiZeSkosem(p, m).find((q) => q.sekcja.id === s.id)?.d
   const maDrzwi = !m.przesuwne && s.komory.some((q) => !wlasnyFront(m, q) && !wyp(q.typ).bezFrontu)
   const typy: TypWnetrza[] = m.rog ? ['polki', 'puste', ...(p.kategoria === 'kuchnia' ? ['karuzela' as const] : p.kategoria === 'szafa' || p.kategoria === 'przedpokoj' ? ['drazek' as const] : [])] : ['polki', 'szuflady', 'puste']
   return (
@@ -378,6 +379,9 @@ function WnetrzePanel({ p, m, komoraId }: { p: Projekt; m: Modul; komoraId: stri
         <>
           <h2>Drzwi tej wnęki</h2>
           <Wybor nazwa="Drzwi" wartosc={s.front} onZmiana={(f) => zmK((_, a) => { a.front = f })} opcje={m.rog ? FRONTY.filter((f) => f.id === 'brak' || (m.rog!.front === 'ukosny' ? f.id === 'lewe' || f.id === 'prawe' : f.id === 'prawe')).map((f) => (m.rog!.front === 'lamany' && f.id === 'prawe' ? { ...f, nazwa: 'Drzwi łamane' } : f)) : FRONTY} />
+          {podSkosem && <p className="dopisek">{podSkosem.zablokowane ? 'Pod tym skosem drzwi się nie otworzą. Podziel wnękę ścianką w najwyższym miejscu.'
+            : podSkosem.typ.startsWith('lamane') ? `Pod skosem drzwi wiszą po wyższej stronie (${podSkosem.typ === 'lamaneLewe' ? 'lewej' : 'prawej'}) i składają się na pół, inaczej zahaczyłyby o sufit.`
+              : `Pod skosem zawiasy są po wyższej stronie, czyli ${podSkosem.typ === 'lewe' ? 'z lewej' : 'z prawej'}. Z drugiej strony drzwi zahaczyłyby o sufit.`}</p>}
           {s.front !== 'brak' && s.front !== 'zaslepka' && <Wybor nazwa="Wykończenie drzwi" wartosc={s.wyk} onZmiana={(v: Wykonczenie) => zmK((_, a) => { a.wyk = v })} opcje={[{ id: 'plyta', nazwa: 'Płyta' }, { id: 'szklo', nazwa: 'Szkło w ramce' }, { id: 'lustro', nazwa: 'Lustro' }]} />}
         </>
       )}
