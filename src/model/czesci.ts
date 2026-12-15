@@ -1,7 +1,7 @@
 import { gruboscPlyty } from './dekory'
 import { wyp } from './katalog'
 import type { Modul, Projekt, Rog, Sekcja, Wykonczenie } from './typy'
-import { BLAT, WYSPA, bezKorpusu, goraW, grubKorpusu, wneki, zabranaGlebokosc, gruboscPodSkosem, obszar, otwartaKomora, plytaModulu, profil, zakresGory, polozenia, wlasnyFront, type PolozenieKomory } from './uklad'
+import { BLAT, WYSPA, bezKorpusu, goraW, grubKorpusu, blatPodSkosem, wneki, zabranaGlebokosc, gruboscPodSkosem, obszar, otwartaKomora, plytaModulu, profil, zakresGory, polozenia, wlasnyFront, type PolozenieKomory } from './uklad'
 
 /**
  * Jedno źródło prawdy o budowie szafki: z tych części powstaje i model 3D, i lista formatek.
@@ -287,7 +287,8 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
     const r = ruch({ typ: 'wysuw', dz })
     const x0 = q.fx0 + SZ, x1 = q.fx1 - SZ
     plytaFrontu(nazwa, x0, x1, y0 + SZ, y1 - SZ, 'plyta', r)
-    if (uch) uchwyt((x0 + x1) / 2, y1 - Math.min(40, (y1 - y0) / 2), false, Math.max(40, Math.min(p.uchwyt === 'krawedz' ? 200 : 192, x1 - x0 - 40)), r, 0, y1 - SZ)
+    const yu = pr ? Math.min(y1, najnizej(x0, x1) - 4) : y1
+    if (uch) uchwyt((x0 + x1) / 2, yu - Math.min(40, Math.max(10, (yu - y0) / 2)), false, Math.max(40, Math.min(p.uchwyt === 'krawedz' ? 200 : 192, x1 - x0 - 40)), r, 0, y1 - SZ)
     return r
   }
 
@@ -362,7 +363,7 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
         for (let i = 0; i < k.n; i++) {
           const fh = i === k.n - 1 ? (k.n > 1 ? niska : H) : pozost
           const dz = dlProw * (0.75 - 0.5 * (i / Math.max(1, k.n)))
-          const r = wlasny ? frontWysuwany(q, y, y + fh, dz, 'Front szuflady') : ruch({ typ: 'wysuw', dz: dz * 0.7, po: true })
+          const r = wlasny ? frontWysuwany(q, y, pr && i === k.n - 1 ? q.fy1 : y + fh, dz, 'Front szuflady') : ruch({ typ: 'wysuw', dz: dz * 0.7, po: true })
           const bh = Math.max(50, Math.min(wlasny ? 180 : 200, fh - (wlasny ? 45 : 30)))
           const by = Math.max(y0 + 12, y + (wlasny ? 22 : 14))
           const bw = w - 26, bx = x0 + 13, bz = (wlasny ? m.d : gl) - dlProw - 4
@@ -807,14 +808,18 @@ export interface Blat {
   wyciecia: { x0: number; x1: number; z0: number; z1: number }[]
   moduly: string[]
   skosy?: [number, number][][]
+  /** końce ścięte do skosu dachu, kształt od przodu */
+  kliny: [number, number][][]
 }
+/** Długość blatu razem ze ściętymi końcami. */
+export const dlugoscBlatu = (b: Blat) => Math.round(b.x1 - b.x0 + b.kliny.reduce((a, k) => a + Math.max(...k.map((q) => q[0])) - Math.min(...k.map((q) => q[0])), 0))
 
 /** Sąsiadujące szafki o tej samej wysokości dostają jeden wspólny blat. */
 export function blaty(p: Projekt): Blat[] {
   const wynik: Blat[] = []
   for (let s = 0; s < 4; s++) {
-    const ms = p.moduly.flatMap((m) => { const o = m.blat && obszar(p, m, s); return o ? [{ m, x: o.x, w: o.w }] : [] }).sort((a, b) => a.x - b.x)
-    for (const { m, x, w } of ms) {
+    const ms = p.moduly.flatMap((m) => { const o = m.blat && obszar(p, m, s), b = o && blatPodSkosem(p, m, o.x, o.w, s); return b ? [{ m, x: b.x0, w: b.x1 - b.x0, kliny: b.kliny }] : [] }).sort((a, b) => a.x - b.x)
+    for (const { m, x, w, kliny } of ms) {
       const y = m.y + m.h
       const dek = plytaModulu(p, m, 'blat')
       let d = m.d + 42
@@ -823,10 +828,11 @@ export function blaty(p: Projekt): Blat[] {
         const c = wycieciaZlewu(q); return { ...c, x0: c.x0 + m.x, x1: c.x1 + m.x }
       })
       for (const k of wneki(p, m)) wyc.push({ x0: k.x0 + m.x, x1: k.x1 + m.x, z0: 0, z1: k.d })
+      const wycOk = wyc.filter((q) => q.x0 >= x - 1 && q.x1 <= x + w + 1)
       const ost = wynik.at(-1)
       if (ost && ost.sciana === s && Math.abs(ost.x1 - x) < 2 && ost.y === y && ost.d === d && ost.dekor === dek) {
-        ost.x1 = x + w; ost.wyciecia.push(...wyc); ost.moduly.push(m.id)
-      } else wynik.push({ sciana: s, x0: x, x1: x + w, y, d, z0: s === WYSPA ? -20 - (p.wyspa?.nawis ?? 0) : 0, dekor: dek, wyciecia: wyc, moduly: [m.id] })
+        ost.x1 = x + w; ost.wyciecia.push(...wycOk); ost.kliny.push(...kliny); ost.moduly.push(m.id)
+      } else wynik.push({ sciana: s, x0: x, x1: x + w, y, d, z0: s === WYSPA ? -20 - (p.wyspa?.nawis ?? 0) : 0, dekor: dek, wyciecia: wycOk, kliny: [...kliny], moduly: [m.id] })
       // przy ukośnym froncie blat zachodzi na skos
       if (s === 0 && m.rog?.front === 'ukosny') {
         const l = m.rog.strona === 'lewy', pl: [number, number][] = [[d, d], [m.w, d], [d, m.rog.w2]]

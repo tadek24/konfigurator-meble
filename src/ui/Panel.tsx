@@ -153,7 +153,8 @@ function PoleSkosu({ p, g }: { p: Projekt; g: ReturnType<typeof wolneKonce>[numb
         <Pole nazwa="Wysokość przy ścianie" wartosc={s.h} min={300} max={p.wysokosc - 100} onZmiana={(h) => zm({ ...s, h })} />
         <Pole nazwa="Długość skosu w poziomie" wartosc={s.w} min={200} max={p.sciany[g.sciana]} onZmiana={(w) => zm({ ...s, w })} />
       </div>}
-      {s && <p className="dopisek">Złap żółte koło na końcu skosu i przeciągnij, a szafki się dopasują. {druga && <button className="link" onClick={() => zastosujSkos(druga, { h: s.h, w: Math.min(s.w, p.sciany[druga.sciana]) }, true, g)}>Przenieś na drugą stronę</button>}</p>}
+      {s && druga && <button className="przycisk" onClick={() => zastosujSkos(druga, { h: s.h, w: Math.min(s.w, p.sciany[druga.sciana]) }, true, g)}>{p.uklad === 'prosta' ? `Przenieś skos na ${druga.strona === 'lewy' ? 'lewą' : 'prawą'} stronę` : `Przenieś skos: ${nazwySciany[druga.sciana].toLowerCase()}`}</button>}
+      {s && <p className="dopisek">Na rysunku możesz złapać żółte koła i przeciągnąć skos{p.uklad === 'prosta' ? ', także na drugą stronę' : ''}. Szafki zostają na miejscu i docinają się do niego.</p>}
     </div>
   )
 }

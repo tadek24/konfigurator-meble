@@ -587,7 +587,11 @@ export class Scena {
       const h = a.co === 'h' ? Math.round(Math.min(p.wysokosc - 100, Math.max(300, l.y)) / 10) * 10 : k.h
       const w = a.co === 'w' ? Math.round(Math.min(W, Math.max(200, k.strona === 'lewy' ? l.x : W - l.x)) / 10) * 10 : k.w
       const pr = structuredClone(a.przed)
-      const zmiany = skosZDopasowaniem(pr, k, { h, w })
+      // dolne koło przeciągnięte na drugą połowę ściany przerzuca skos na drugi koniec
+      const odKrawedzi = k.strona === 'lewy' ? l.x : W - l.x
+      const naDrugi = a.co === 'h' && p.uklad === 'prosta' && odKrawedzi > W * 0.55 && a.przed.skosy.length === 1
+      if (naDrugi) pr.skosy = []
+      const zmiany = skosZDopasowaniem(pr, naDrugi ? { sciana: k.sciana, strona: k.strona === 'lewy' ? 'prawy' : 'lewy' } : k, { h, w })
       a.odmowa = !zmiany
       if (!zmiany) return
       // kolejność skosów musi zostać, bo uchwyt pamięta numer

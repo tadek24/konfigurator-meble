@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FIRMA } from '../firma'
-import { blaty, formatki, okuciaProjektu, ponumerowane } from '../model/czesci'
+import { blaty, dlugoscBlatu, formatki, okuciaProjektu, ponumerowane } from '../model/czesci'
 import { dekor } from '../model/dekory'
 import { naW, nazwaKategorii, odmien, wyp } from '../model/katalog'
 import type { Modul } from '../model/typy'
@@ -58,7 +58,7 @@ export function Podsumowanie() {
   const trescCsv = () => {
     const w = [['Płyta', 'Kod', 'Grubość', 'Długość (wzdłuż słojów)', 'Szerokość', 'Sztuk', 'Element', 'Okleina', 'Szafki'].join(';')]
     for (const q of dane.f) { const d = q.dekor === 'HDF' ? { nazwa: 'Płyta HDF', kod: '' } : dekor(q.dekor); w.push([d.nazwa, d.kod, lp(q.grubosc, q.grubosc % 1 ? 1 : 0), q.dl, q.szer, q.ile, q.nazwa, q.okl, q.szafki].join(';')) }
-    for (const b of dane.b) { const d = dekor(b.dekor); w.push([d.nazwa, d.kod, BLAT, Math.round(b.x1 - b.x0), b.d - b.z0, 1, 'Blat', 'przód', b.moduly.map((i) => dane.numery.get(i)).join(', ')].join(';')) }
+    for (const b of dane.b) { const d = dekor(b.dekor); w.push([d.nazwa, d.kod, BLAT, dlugoscBlatu(b), b.d - b.z0, 1, b.kliny.length ? 'Blat, koniec ściąć do skosu' : 'Blat', 'przód', b.moduly.map((i) => dane.numery.get(i)).join(', ')].join(';')) }
     return '\ufeff' + w.join('\r\n')
   }
   const csv = () => {
@@ -72,7 +72,7 @@ export function Podsumowanie() {
     `Ściany: ${scianyProjektu(p).map((i) => `${nazwySciany[i].toLowerCase()} ${p.sciany[i]} mm`).join(', ')}; wysokość ${p.wysokosc} mm`,
     ...p.skosy.map((s) => `Skos: ${nazwySciany[s.sciana].toLowerCase()} od ${s.strona === 'lewy' ? 'lewej' : 'prawej'}, ${s.h} mm przy ścianie, długość ${s.w} mm`),
     '', 'Szafki:', ...dane.nr.map(({ m, nr }) => `${nr}. ${nazwySciany[m.sciana].toLowerCase()}, ${m.rog ? `${m.w} × ${m.rog.w2}` : m.w} × ${m.h} × ${m.d} mm, ${opisWnetrza(m)}`),
-    '', 'Płyty:', ...dane.pow.map(([id, m2]) => `${nazwaPlyty(id)}: ${lp(m2)} m², ${ark(id)}`), ...dane.b.map((b) => `Blat ${nazwaPlyty(b.dekor)}: ${Math.round(b.x1 - b.x0)} × ${b.d - b.z0} × ${BLAT} mm`),
+    '', 'Płyty:', ...dane.pow.map(([id, m2]) => `${nazwaPlyty(id)}: ${lp(m2)} m², ${ark(id)}`), ...dane.b.map((b) => `Blat ${nazwaPlyty(b.dekor)}: ${dlugoscBlatu(b)} × ${b.d - b.z0} × ${BLAT} mm`),
   ].join('\n')
 
   return (
@@ -113,7 +113,7 @@ export function Podsumowanie() {
           <h2>Płyty</h2>
           <ul className="uzyte">
             {dane.pow.map(([id, m2]) => { const d = dekor(id); return <li key={id}><Probka id={id} /><p><b>{d.nazwa} {d.kod}</b>{d.kolekcja}{d.grubosc ? `, ${String(d.grubosc).replace('.', ',')} mm` : ''}<br />{lp(m2)} m² netto, {ark(id)}</p></li> })}
-            {dane.b.map((b, i) => <li key={'b' + i}><Probka id={b.dekor} /><p><b>Blat {nazwaPlyty(b.dekor)}</b>{Math.round(b.x1 - b.x0)} × {b.d - b.z0} × {BLAT} mm</p></li>)}
+            {dane.b.map((b, i) => <li key={'b' + i}><Probka id={b.dekor} /><p><b>Blat {nazwaPlyty(b.dekor)}</b>{dlugoscBlatu(b)} × {b.d - b.z0} × {BLAT} mm{b.kliny.length > 0 && ', koniec ściąć do skosu'}</p></li>)}
           </ul>
         </section>
 

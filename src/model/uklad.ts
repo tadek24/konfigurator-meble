@@ -118,7 +118,9 @@ export const wysokoscSciany = (p: Projekt, sciana: number) => (sciana === WYSPA 
 /* ---------- skosy ---------- */
 
 /** odstęp szafki od skosu */
-export const LUZ_SKOSU = 15
+export const LUZ_SKOSU = 5
+/** najniższy bok szafki pod skosem, licząc od wieńca dolnego */
+const MIN_BOK = 120
 /** Końce ścian, które nie są rogiem pomieszczenia, więc może przy nich być skos. */
 export const wolneKonce = (p: Projekt): Pick<Skos, 'sciana' | 'strona'>[] =>
   p.uklad === 'prosta' ? [{ sciana: 0, strona: 'lewy' }, { sciana: 0, strona: 'prawy' }]
@@ -173,9 +175,32 @@ export const przeliczWszystko = (p: Projekt) => p.moduly.forEach((m) => przelicz
 function podSufitem(p: Projekt, m: Modul) {
   if (!p.skosy.length) return true
   if (obszary(p, m).every((o) => Math.min(sufit(p, o.sciana, o.x), sufit(p, o.sciana, o.x + o.w)) >= m.y + pelnaWysokosc(m) - 1)) return true
-  if (m.rog || m.przesuwne || m.blat) return false
+  if (m.rog || m.przesuwne) return false
   const pr = profil(p, m)
-  return !pr || Math.min(pr[0][1], pr[pr.length - 1][1]) - m.cokol >= 220
+  return !pr || Math.min(pr[0][1], pr[pr.length - 1][1]) - m.cokol >= MIN_BOK
+}
+
+/** Gdzie skos przecina poziom `y`, licząc od krawędzi ściany. */
+const przeciecie = (p: Projekt, s: Skos, y: number) => Math.min(s.w, Math.max(0, ((y + LUZ_SKOSU - s.h) * s.w) / (wysokoscSciany(p, s.sciana) - s.h)))
+/** Blat szafki docięty do skosu: pełny odcinek i kliny na ściętych końcach. Null, gdy nic z niego nie zostaje. */
+export function blatPodSkosem(p: Projekt, m: Modul, x: number, w: number, sciana: number): { x0: number; x1: number; kliny: [number, number][][] } | null {
+  let x0 = x, x1 = x + w
+  const y = m.y + m.h, W = p.sciany[sciana]
+  const kliny: [number, number][][] = []
+  for (const s of p.skosy) if (s.sciana === sciana) {
+    const dol = przeciecie(p, s, y), gora = przeciecie(p, s, y + BLAT)
+    if (s.strona === 'lewy' && gora > x0) {
+      const a = Math.max(x, dol)
+      if (gora - a > 1) kliny.push([[a, y], [gora, y], [gora, y + BLAT], ...(a > dol ? [[a, y + (BLAT * (a - dol)) / (gora - dol)] as [number, number]] : [])])
+      x0 = gora
+    }
+    if (s.strona === 'prawy' && W - gora < x1) {
+      const a = Math.min(x + w, W - dol)
+      if (a - (W - gora) > 1) kliny.push([[W - gora, y], [a, y], ...(a < W - dol ? [[a, y + (BLAT * (W - dol - a)) / (gora - dol)] as [number, number]] : []), [W - gora, y + BLAT]])
+      x1 = W - gora
+    }
+  }
+  return x1 - x0 < 60 ? null : { x0, x1, kliny }
 }
 
 /* ---------- wyspa ---------- */
@@ -315,18 +340,9 @@ export function najblizszeWolne(p: Projekt, sciana: number, x: number, w: number
   return kand.find(wolne) ?? null
 }
 
-/** Najdłuższy kawałek x0…x1, nad którym sufit jest co najmniej na wysokości `top`. */
-function podWysokim(p: Projekt, sciana: number, x0: number, x1: number, top: number): [number, number] {
-  let a = x0, b = x1
-  while (a < b && sufit(p, sciana, a) < top) a += 5
-  while (b > a && sufit(p, sciana, b) < top) b -= 5
-  return [Math.ceil(a / 10) * 10 > x0 + 5 ? Math.ceil(a / 10) * 10 : a, Math.floor(b / 10) * 10 < x1 - 5 ? Math.floor(b / 10) * 10 : b]
-}
-
-/** Przycina i przestawia to, co po zmianie skosu przestało się mieścić. Zwraca opis zmian albo null, gdy się nie da. */
+/** Szafki zostają na swoich miejscach i są docinane do skosu. Zwraca opis zmian albo null, gdy się nie da. */
 function dopasujDoSkosow(p: Projekt): string[] | null {
   const zmiany: string[] = []
-  const opis = (m: Modul) => (m.y >= 900 ? 'szafkę wiszącą' : m.h > 1150 ? 'wysoką szafkę' : 'szafkę')
   for (const m of [...p.moduly]) {
     if (podSufitem(p, m)) continue
     if (m.rog) return null
@@ -335,53 +351,24 @@ function dopasujDoSkosow(p: Projekt): string[] | null {
       zmiany.push('drzwi przesuwne zamieniłem na uchylne, bo przesuwne nie wejdą pod skos')
       if (podSufitem(p, m)) continue
     }
-    const stara = structuredClone(m)
-    const top = m.blat ? m.y + pelnaWysokosc(m) : m.y + LUZ_SKOSU + m.cokol + 225
-    const [a, b] = podWysokim(p, m.sciana, m.x, m.x + m.w, top)
-    const przed = ostrzezenia(p, m).length
-    const n = structuredClone(m)
-    n.x = a; n.w = b - a
-    let dobra = n.w >= Math.max(300, granice(p, n).minW)
-    if (dobra) {
-      przelicz(p, n)
-      dobra = podSufitem(p, n) && ostrzezenia(p, n).length <= przed && !n.sekcje.some((s) => s.naWierzchu && sprawdzWierzch(n, s, s.naWierzchu))
-    }
-    if (dobra) {
-      Object.assign(m, n)
-      zmiany.push(`${opis(m)} zwęziłem do ${Math.round(m.w)} mm`)
-      // pod skosem, obok skróconego blatu, zostaje miejsce na niższą, ściętą szafkę
-      const lewa = a - stara.x, prawa = stara.x + stara.w - b, luz = Math.max(lewa, prawa)
-      // ścięta szafka już tam stoi: po prostu rośnie w zwolnione miejsce
-      const sasiad = luz > 5 && p.moduly.find((q) => q !== m && q.sciana === m.sciana && !q.blat && !q.rog && Math.abs(q.y - m.y) < 2 && q.h === stara.h && Math.abs(lewa > prawa ? q.x + q.w - stara.x : stara.x + stara.w - q.x) < 2)
-      if (sasiad) {
-        const byl = structuredClone(sasiad)
-        if (lewa <= prawa) sasiad.x -= luz
-        sasiad.w += luz
-        przelicz(p, sasiad)
-        if (kolidujeModul(p, sasiad)) Object.assign(sasiad, byl)
-        else { zmiany.push('niska szafka obok wypełniła zwolnione miejsce'); continue }
-      }
-      if (stara.blat && luz >= 250) {
-        const x0 = lewa > prawa ? stara.x : b
-        const [c, d] = podWysokim(p, m.sciana, x0, x0 + luz, stara.cokol + LUZ_SKOSU + 230)
-        if (d - c >= 250) {
-          const k = szafkaZProstokata(p, m.sciana, { x: c, y: 0, w: d - c, h: stara.h })
-          Object.assign(k, { d: stara.d, cokol: stara.cokol, blat: false, plyty: { ...stara.plyty } })
-          przelicz(p, k)
-          p.moduly.push(k)
-          if (kolidujeModul(p, k)) p.moduly.pop()
-          else zmiany.push('obok dostawiłem niską szafkę ściętą do skosu')
-        }
-      }
+    // róg szafki wypada całkiem poza skosem: odcina się go pionowo, reszta stoi tam, gdzie stała
+    const dosc = (x: number) => sufit(p, m.sciana, x) >= m.y + LUZ_SKOSU + m.cokol + MIN_BOK + 1
+    let a = m.x, b = m.x + m.w
+    while (a < b && !dosc(a)) a += 5
+    while (b > a && !dosc(b)) b -= 5
+    if (b - a < 150) {
+      p.moduly = p.moduly.filter((q) => q.id !== m.id)
+      zmiany.push(`usunąłem szafkę ${m.y >= 900 ? 'wiszącą' : 'stojącą'}, która była w całości ponad skosem`)
       continue
     }
-    // nie da się skrócić, więc szafka ucieka spod skosu
-    const x = najblizszeWolne(p, m.sciana, m.x, m.w, m.id, pelnaGlebokosc(m), (v) => !kolidujeModul(p, { ...m, x: v }), 99999)
-    if (x === null) return null
-    zmiany.push(`${opis(m)} przesunąłem o ${Math.round(Math.abs(x - m.x))} mm`)
-    m.x = x
+    const odLewej = a > m.x
+    m.x = a; m.w = b - a
+    // gdy zostało mało miejsca, znikają wnęki od strony skosu
+    while (m.sekcje.length > 1 && granice(p, m).minW > m.w) odLewej ? m.sekcje.shift() : m.sekcje.pop()
     przelicz(p, m)
+    zmiany.push(`szafka, która wychodziła poza skos, ma teraz ${Math.round(m.w)} mm szerokości`)
   }
+  // okna i drzwi nie da się dociąć, więc odsuwają się od skosu
   for (const e of p.elementy) {
     if (!kolidujeElement(p, e)) continue
     const x = najblizszeWolne(p, e.sciana, e.x, e.w, e.id, Math.max(2, e.d), (v) => !kolidujeElement(p, { ...e, x: v }), 99999)
@@ -395,12 +382,17 @@ function dopasujDoSkosow(p: Projekt): string[] | null {
 /** Dodaje albo zmienia skos i dopasowuje do niego meble. Zwraca opis zmian, a null, gdy coś się nie zmieści. */
 export function skosZDopasowaniem(p: Projekt, gdzie: Pick<Skos, 'sciana' | 'strona'>, z: { h: number; w: number }): string[] | null {
   p.skosy = [...p.skosy.filter((s) => s.sciana !== gdzie.sciana || s.strona !== gdzie.strona), { sciana: gdzie.sciana, strona: gdzie.strona, h: z.h, w: z.w }]
-  if (skosyZaDlugie(p)) return null
+  // dwa skosy na jednej ścianie dzielą się miejscem: ustawiany ma pierwszeństwo
+  const drugi = p.skosy.find((s) => s.sciana === gdzie.sciana && s.strona !== gdzie.strona)
+  if (drugi && drugi.w + z.w > p.sciany[gdzie.sciana]) {
+    drugi.w = Math.max(200, p.sciany[gdzie.sciana] - z.w)
+    p.skosy[p.skosy.length - 1].w = p.sciany[gdzie.sciana] - drugi.w
+  }
   przeliczWszystko(p)
   const zmiany = dopasujDoSkosow(p)
   return zmiany && wszystkoSieMiesci(p) ? zmiany : null
 }
-export const opisDopasowania = (z: string[]) => { const t = [...new Set(z)].join(', '); return t ? `Dopasowałem meble do skosu: ${t}.` : '' }
+export const opisDopasowania = (z: string[]) => { const t = [...new Set(z)].join(', '); return t ? `${t[0].toUpperCase()}${t.slice(1)}.` : '' }
 
 /** Dodaje, zmienia albo (null) usuwa skos. */
 export function ustawSkos(p: Projekt, gdzie: Pick<Skos, 'sciana' | 'strona'>, z: { h: number; w: number } | null): boolean {
@@ -697,6 +689,7 @@ export function ostrzezenia(p: Projekt, m: Modul): { tekst: string }[] {
       const wlasny = wlasnyFront(m, q.komora)
       if (q.y1 > dol + 1 && (wlasny || dol - q.y0 < wyp(q.komora.typ).h[0])) wynik.push({ tekst: `„${wyp(q.komora.typ).nazwa}” wchodzi w skos. Wstaw tam półki, obniż to albo przesuń szafkę dalej od skosu.` })
     }
+    for (const q of polozenia(p, m)) if (q.ki === 0 && q.sekcja.naWierzchu && Math.min(sufit(p, m.sciana, m.x + q.x0), sufit(p, m.sciana, m.x + q.x1)) < m.y + pelnaWysokosc(m) + LUZ_SKOSU) wynik.push({ tekst: `„${naW(q.sekcja.naWierzchu).nazwa}” wchodzi w skos. Przenieś to na szafkę dalej od skosu.` })
     if (m.sekcje.some((s) => s.front === 'klapa')) wynik.push({ tekst: 'Klapa otwierana do góry nie zadziała pod skosem. Wybierz zwykłe drzwi.' })
   }
   for (const s of m.sekcje) for (const k of s.komory) {

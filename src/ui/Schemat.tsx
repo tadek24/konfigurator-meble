@@ -35,6 +35,9 @@ function Wnetrze({ q, t, Y }: { q: PolozenieKomory; t: number; Y: (y: number) =>
   }
 }
 
+/** Górna krawędź szafki podniesiona o blat tam, gdzie szafka ma pełną wysokość. */
+const krawedz = (m: Modul, pr: [number, number][]): [number, number][] => pr.map(([x, y]) => [x, m.h - y - (m.blat && y >= m.h - 0.5 ? BLAT : 0)])
+
 export function Schemat({ p, m, zazn, onKomora }: { p: Projekt; m: Modul; zazn?: string | null; onKomora?: (id: string) => void }) {
   const t = grubKorpusu(p, m)
   const Y = (y: number) => m.h - y
@@ -56,7 +59,7 @@ export function Schemat({ p, m, zazn, onKomora }: { p: Projekt; m: Modul; zazn?:
       {pr && (
         // to, co wystaje ponad skos, jest zasłonięte, a krawędź skosu narysowana na wierzchu
         <g style={{ pointerEvents: 'none' }}>
-          <path stroke="none" style={{ fill: 'var(--papier)' }} d={`M${-g * 2} ${-g * 2}L${m.w + g * 2} ${-g * 2}L${m.w + g * 2} ${m.h - pr[pr.length - 1][1]}L${[...pr].reverse().map(([x, y]) => `${x} ${m.h - y}`).join('L')}L${-g * 2} ${m.h - pr[0][1]}Z`} />
+          <path stroke="none" style={{ fill: 'var(--papier)' }} d={`M${-g * 2} ${-g * 2}L${m.w + g * 2} ${-g * 2}L${m.w + g * 2} ${m.h - pr[pr.length - 1][1]}L${krawedz(m, pr).reverse().map(([x, y]) => `${x} ${y}`).join('L')}L${-g * 2} ${m.h - pr[0][1]}Z`} />
           <path d={`M${pr.map(([x, y]) => `${x} ${m.h - y}`).join('L')}`} strokeWidth={g} />
         </g>
       )}
@@ -97,7 +100,7 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
       {ms.map((m) => {
         const t = grubKorpusu(p, m)
         const ks = polozenia(p, m).map((q) => (m.zRogu ? { ...q, x0: m.lewaZakryta ? m.d : t, x1: m.lewaZakryta ? m.w - t : m.w - m.d, fx0: m.lewaZakryta ? m.d : 0, fx1: m.lewaZakryta ? m.w : m.w - m.d } : q))
-        const pr = profil(p, m), obrys = pr && `M0 ${m.h}L${pr.map(([x, y]) => `${x} ${m.h - y}`).join('L')}L${m.w} ${m.h}Z`
+        const pr = profil(p, m), obrys = pr && `M0 ${m.h}L${krawedz(m, pr).map(([x, y]) => `${x} ${y}`).join('L')}L${m.w} ${m.h}Z`
         const fronty: { x: number; y: number; w: number; h: number; otw?: string }[] = []
         if (m.przesuwne) for (let i = 0; i < m.przesuwne; i++) fronty.push({ x: t + ((m.w - 2 * t) * i) / m.przesuwne, y: m.cokol + t, w: (m.w - 2 * t) / m.przesuwne, h: m.h - m.cokol - 2 * t, otw: 'przes' })
         else for (const q of ks) {

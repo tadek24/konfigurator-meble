@@ -56,7 +56,7 @@ export function zastosujSkos(gdzie: { sciana: number; strona: 'lewy' | 'prawy' }
     return zmiany ? undefined : false
   }, false, pokaz ? { sciana: gdzie.sciana, widok: 'rysunek', narzedzie: 'szafka', zakladka: 'uklad', modul: null, element: null, komora: null } : {})
   const w = zmiany as string[] | null
-  if (w) { if (w.length || pokaz) powiedz(opisDopasowania(w) || 'Skos dodany. Złap żółte koło na jego końcu i przeciągnij tam, gdzie ma być.') }
+  if (w) { if (w.length || pokaz) powiedz(opisDopasowania(w) || (zamiast ? 'Skos przeniesiony, szafki docięte do nowej strony.' : 'Skos dodany. Złap żółte koło na jego końcu i przeciągnij tam, gdzie ma być.')) }
   else if (!cicho) powiedz('Przy takim skosie coś się nie mieści: szafka narożna, okno albo drzwi. Odsuń to i spróbuj ponownie.')
   return !!w
 }

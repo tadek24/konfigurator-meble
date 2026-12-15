@@ -213,6 +213,7 @@ button:disabled { cursor: default; opacity: .38; }
 .panel-tresc .rog-wiersz + .rog-wiersz { margin-top: 8px; }
 
 .skos + .skos { margin-top: 4px !important; }
+.skos .przycisk { width: 100%; margin-bottom: 8px; }
 .skos .pola { margin: 4px 0 10px; }
 .rzut { display: block; width: 100%; max-height: 330px; stroke: var(--tekst); fill: none; }
 .rzut .podloga { fill: #f3f1ed; stroke: none; }

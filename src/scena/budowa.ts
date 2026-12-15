@@ -242,6 +242,7 @@ export function siatkaBlatu(b: Blat): THREE.Mesh {
     kaw(x, w.x0, b.z0, b.d); kaw(w.x0, w.x1, b.z0, w.z0); kaw(w.x0, w.x1, w.z1, b.d); x = w.x1
   }
   kaw(x, b.x1, b.z0, b.d)
+  for (const k of b.kliny) z.czolo(k, b.z0, b.d - b.z0, 'x', ziarno)
   for (const s of b.skosy ?? []) z.bryla(s, b.y, BLAT, 'x', ziarno)
   const m = new THREE.Mesh(z.geometria(), matDekoru(b.dekor))
   m.castShadow = m.receiveShadow = true
