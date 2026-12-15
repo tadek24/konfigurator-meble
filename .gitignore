@@ -1,0 +1,6 @@
+node_modules
+dist
+dist-podglad
+.vercel
+.DS_Store
+*.log

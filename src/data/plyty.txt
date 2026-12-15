@@ -1,0 +1,282 @@
+# Płyty meblowe ze strony strefaplyt.pl/p/dla-meblarstwa-plyty-meblowe,46 (stan: 15.12.2026)
+# Jednolite:  nazwa i kod|kolor
+# Z rysunkiem: nazwa i kod|kolor średni|ciemny|jasny|rodzaj (D drewno, K kamień/beton, T tkanina, L lamel, M metal)
+# Dopisek "16" na końcu pola nazwy po znaku # oznacza grubość 16 mm.
+@Falco Focus|18
+Dąb Jasny Monaco Y623|ece9e4|e4e1db|f2f0eb|D
+Dąb Hiszpański Y583|bf9b75|b38e68|c9a681|D
+Jesion Othello Brązowy Y689|a0815a|95744e|a98d66|D
+Jesion Othello Naturalny Y688|bba177|b1966b|c3ab84|D
+Dąb Tristan Y687|bfa67e|b59b72|c8b088|D
+Dąb Dylan Ciemny Y686|5e5140|534738|6b5d4a|D
+Dąb Dylan Jasny Y685|ac9a7b|a59273|b3a283|D
+Dąb Palas Y684|b2a58f|a99b85|beb19c|D
+Grey Element Y381|697069|5c625b|777e77|K
+Light Element Y380|908a7e|888175|989488|K
+@Mirror Matt|18
+Szampański 7045 MM/PE|d4cbbc
+Kaszmir 5981 MM/PE|cac3bb
+Jasny Grafit 0171 MM/PE|838182
+Szary 0191 MM/PE|d7d8d2
+Czarny 0190 MM/PE|1a1e1d
+Biel Alpejska 868S MM/PE|fefefe
+@Mirror Gloss|18
+Biel Alpejska 868S MG|fefefe
+Szampański 7045 MG|d4cbbc
+Szary 0191 MG|d7d8d2
+Kaszmir 5981 MG|cac3bb
+Jasny Grafit 0171 MG|838182
+Czarny 0190 MG|1a1e1d
+@Acrylic Matt|18.3
+Antracyt 0164 AM|3d3d3d
+Jasny Szary 0112 AM|c6cacb
+Kobalt Szary 6299 AM|414745
+Biel Alpejska 8685 AM|fefefe
+Szampański 7045 AM|d0cbb8
+Czarny 0190 AM|00070d
+@Acrylic Gloss|18.3
+Antracyt 0164 AG|3d3d3d
+Jasny Szary 0112 AG|c6cacb
+Biel Alpejska 8685 AG|fefefe
+Kość Słoniowa 0514 AG|fcf5db
+Szampański 7045 AG|d0cbb8
+Czarny 0190 AG|00070d
+@MDF LUX|0
+Czarny 0190 PD|1a1e1d
+Antracyt 0164 PD|3d3d3d
+Kaszmir 5981 PD|cac3bb
+@Laminowane MDF|18
+Biały Korpusowy 0110 SM|f9f8f6
+@Metal|18.7
+Szczotkowane Aluminium AL01|9cb1a6|899f92|b2c2b9|M
+Szczotkowany Tytan AL08|595b4f|4b4d40|686a5e|M
+Szczotkowana Stal Nierdzewna AL03|717d73|677369|7b877c|M
+Szczotkowane Złoto AL04|b2a05e|b09e5c|b4a260|M
+Szczotkowana Miedź AL05|997558|8e6a50|a47f62|M
+Szczotkowany Brąz AL06|716137|62552d|837245|M
+@Home Collection|18
+Dąb Artisan 5307 LN|c7b48e|bca782|cfbd97|D
+Dąb Wotan 5402 PS|a68762|8f714f|b59671|D
+Biały Platynowy 6459 SM|ecebe9
+@Harmony|18
+Dąb Primavera Słomkowy K695 PV|c1a280|ba9b79|c9aa88|D
+Dąb Primavera Kakaowy K697 PV|33261e|2c2017|3a2e25|D
+Dąb Primavera Umbra K696 PV|74614e|6e5b48|7a6754|D
+Dąb Primavera Jedwabny K694 PV|c0a890|baa28a|c6af97|D
+Kasztan Arvadonna Ciemny K534 AD|17161b|100f14|1e1d22|D
+Kasztan Arvadonna Mink K533 AD|524943|443d37|60564f|D
+Kasztan Arvadonna K532 AD|7a5337|694129|8b6447|D
+Kasztan Arvadonna Kamienny K531 AD|ada49a|a0988e|b9afa3|D
+Dąb Hudson Czekoladowy K554 HU|725948|634c3d|7e6453|D
+Dąb Hudson Amaretto K530 HU|9d7251|8a6045|ab7f5c|D
+Dąb Hudson Złoty K529 HU|b2906d|a88563|ba9977|D
+Dąb Hudson Kaszmirowy K528 HU|a29387|948579|ad9e91|D
+Dąb Hudson Biszkoptowy K527 HU|c0a285|b6967a|c8aa8e|D
+@Contempo|18
+Granada Brązowa K693 PN|49423b|453f38|4d4640|K
+Granada Niebiańska K692 PN|aba7a1|a5a19b|b1ada7|K
+Granada Migdałowa K691 PN|c2b9a8|bcb4a3|c7bead|K
+Dąb Lamel Canella K689 PW|a9846b|8d6851|bb977c|L
+Dąb Canella Naturalny K688 PW|aa876e|9d7860|b49279|D
+Dąb Barokowy Ristretto K537 RW|553f31|433125|6a503e|D
+Jesion Kala Dymiony K548 RW|655444|594939|706050|D
+Orzech Franklin Tobacco K547 RW|5f432e|523926|6a4d36|D
+Orzech Franklin Karmelowy K546 RW|7c5e44|6e5039|896b4f|D
+Dąb Silverjack Postarzany K545 RW|77553c|6b4a33|856247|D
+Dąb Silverjack Orzechowy K544 RW|ac8d6d|a08163|b79978|D
+Dąb Barbera Piaskowy K543 SN|cdac88|c5a480|d3b490|D
+Juta Ciemna K542 PN|9e8c7e|958475|a69586|T
+Juta Jasna K541 PN|ab9f92|a2968a|b3a79b|T
+Albus Szary K540 PN|868079|7d766e|908a84|T
+Łupek Arosa Ciemny K539 PN|726962|665e57|7c736c|K
+Łupek Arosa Jasny K538 PN|a89b92|9d9088|b1a49b|K
+Dąb Barokowy Bursztynowy K536 RW|986c49|7f5c40|b58258|D
+Dąb Barokowy Złoty K535 RW|bc9369|a7805b|cfa579|D
+Jesion Surfside K524 SN|eae7e2|e4e1dc|efece7|D
+Jesion Surfside Stalowy K526 SN|504c4b|4b4746|555150|D
+Jesion Surfside Jasny K525 SN|c5a17e|b89270|d5b491|D
+Ciemny Atelier 4299 SU|524c44|474239|5f5952|K
+Jasny Atelier 4298 SU|adabaa|a3a2a0|b8b6b4|K
+Ciemny Artwood K084 SN|b0aca3|9a958b|c1beb6|D
+Jasny Artwood K083 SN|dbd4ca|cdc7bd|e5ded5|D
+Orzech Rockford Ciemny K087 PW|756657|6b5c4d|7f6f60|D
+Orzech Rockford Naturalny K086 PW|b09779|a88d70|b89f82|D
+Orzech Rockford Jasny K085 PW|c8bdad|c1b5a5|cfc4b5|D
+Dąb Kamienny 5527 SN|a48a64|9d835e|a98f69|D
+Blackwood Jęczmienny K021 SN|b39877|9f8466|c5aa87|D
+Blackwood Satynowy K022 SN|cdc1b0|c3b6a6|d7cab9|D
+Dąb Sławonia 5501 SN|b19475|a78a6b|ba9d7e|D
+Dąb Surowy K105 PW|998c7b|8e8171|a19484|D
+Dąb Elegance K107 PW|c5b39b|b8a68f|d0bea6|D
+Beton Jasny K349 RT|d9d6d0|d5d2cc|ddd9d3|K
+Beton K350 RT|969495|8e8c8d|9f9e9e|K
+Beton Rdzawy K351 RT|564b47|453b39|685952|K
+Beton Ciemny K352 RT|626262|585858|6d6d6c|K
+Beton Czarny K353 RT|31353c|2a2f36|383c43|K
+Dąb Grange Platynowy K355 PW|9e9687|8d8578|afa897|D
+Dąb Grange Piaskowy K356 PW|7e735e|675f4e|96886f|D
+Dąb Grange Kolonialny K354 PW|7c6d60|665950|938273|D
+Dąb Castello Ristretto K357 PW|aaa292|9d9586|b6ad9e|D
+Dąb Castello Miodowy K358 PW|b5a286|a79478|c1b094|D
+Dąb Castello Koniakowy K359 PW|6f5a48|5e4b3c|7f6a54|D
+Dąb Harbor Vintage K360 PW|b4a48e|a89883|beae98|D
+Dąb Harbor Złoty K361 PW|a08f72|938166|ab9a7d|D
+@Standard|18
+Dąb Vintage Jasny 3025 SN#16|b8a68e|ac9983|c4b29b|D
+Dąb Vintage Jasny 3025 SN|b8a68e|ac9983|c4b29b|D
+Dąb Cremona Cannolo 2739 PW|8c7c6f|857568|948376|D
+Dąb Cremona Torro 2738 PW|b19a7a|a89172|baa382|D
+Dąb Cremona Terracotta 2737 PW|b9a892|b1a08b|c0b099|D
+Fineline Mocca 8548 SN|372d25|312720|3d322b|D
+Arusha Wenge 7648 SN|4b3d36|3e332c|594841|D
+Dąb Clubhouse Szary K079 PW|a59e99|9b938e|aea7a2|D
+Drewno Nordyckie Szare K089 PW|928a80|8c847a|989086|D
+Drewno Nordyckie Białe K088 PW|dfdbd0|dbd6cb|e4e0d5|D
+Dąb Burbon K082 PW|51412c|453725|604e35|D
+Dąb Evoke Przybrzeżny K365 PW|a68d67|937954|b49d76|D
+Dąb Evoke Kamienny K366 PW|817970|686055|938c83|D
+Sosna Loft Biała K010 SN|e5e3de|dedad5|ebe8e4|D
+Dąb Coastland Biały K080 PW|dfd8c6|dbd4c2|e2dbca|D
+Dąb Coastland Szampański K081 PW|b3a692|ab9e8b|baad97|D
+Dąb Skalny Oregon 5529 SN|c5bbae|beb3a6|ccc2b5|D
+Dąb Craft Biały K001 PW|e1ded4|d8d4c9|e8e5db|D
+Dąb Craft Szary K002 PW|a79b86|9a8d78|b2a693|D
+Dąb Craft Złoty K003 PW|b69773|a98967|c1a37e|D
+Dąb Craft Tobacco K004 PW|8f745d|816650|9d836b|D
+Dąb Urban Oyster K005 PW|a9a091|a1988a|b0a799|D
+Dąb Urban Bursztynowy K006 PW|b0987f|a99077|b8a086|D
+Dąb Urban Kawowy K007 PW|81705f|786757|8a7968|D
+Wiąz Liberty Srebrny K019 PW|beb8ab|b7b0a4|c6bfb2|D
+Wiąz Liberty Jasny K017 PW|b4a593|a99988|beaf9c|D
+Wiąz Liberty Dymiony K018 PW|938475|85786a|a09180|D
+Wiąz Szlachetny 5500 SU|ab9880|a28f77|b2a087|D
+Dąb Truflowy 5194 SN|928172|877667|9d8c7d|D
+Dąb Ferrara 8921 BS|c8bba2|c3b79d|cdc1a7|D
+Dąb Piaskowany K076 PW|b5a083|ac967a|c0a98c|D
+Dąb Nagano 8431 SN|cdb696|c6ae8c|d3be9e|D
+Dąb Brązowy K090 PW|594637|4f3d2f|614e3d|D
+Buk Artisan Perłowy K012 SU|cdc0a8|c4b49b|d5c8b1|D
+Buk Artisan Piaskowy K013 SU|c3b197|b7a589|cbbaa1|D
+Buk Klasyczny 0381 BS|ba8f65|b78c61|bd9268|D
+Brzoza 1715 BS|decaab|dbc7a8|e1ceaf|D
+Klon 0375 BS|dbc59f|d5be96|dfcba6|D
+Coco Bolo 8995 SN|c5b28d|b4a17d|d1c09d|D
+Olcha 1912 BS|a16d45|9c6840|a6724b|D
+Wiśnia 0344 BS|9d6537|986134|a16939|D
+Wiśnia Riverside Ciemna K078 PW|9c7d5e|957558|a38465|D
+Orzech Alpejski 9614 BS|9d7e5a|8e6e4b|ad8e68|D
+Orzech Select Jasny K008 PW|a08369|95785f|aa8e72|D
+Orzech Select Ciemny K009 PW|856d57|7b634d|8f7760|D
+Orzech Select Ciepły K020 PW|664c3d|5c4436|6f5443|D
+Orzech 0729 BS|5c402b|4e3422|6d4e34|D
+Orzech Tiepolo 8953 SU|6a5748|59483b|776454|D
+Vintage Marine Wood K015 PW|634e40|594639|6d5847|D
+Carbon Marine Wood K016 PW|3b3935|353430|403d39|D
+Wenge 0854 BS|3b271d|342118|412c22|D
+Wenge Luiziana 9763 BS|312825|2d2422|352c29|D
+@Emporio Skin Collection|18
+Frassino Hielo 6679 SW|ded9db|d0cccd|eae5e7|D
+Pegaso Elegante 4994 GD|514d4c|3e3a39|696564|K
+Pegaso Cordiale 4992 GD|716861|5c554f|8a7e75|K
+Pegaso Autentico 4991 GD|9a9896|878583|b3b1af|K
+Carbon Bianco 2452 DE|cecece|c9c9c9|d2d2d2|T
+Carbon Fumo 2451 DE|272727|1f1f1f|303030|T
+Olmo Jerez Scuro 6782 SG|534a44|463e38|645b56|D
+Rovere Moresco 6779 DV|2f2723|211b17|403934|D
+Olmo Bianco Jerez 6739 DV|d8d6d5|cecccb|e0e0de|D
+Rovere Rock Bianco 6713 SG|d6d2d0|c9c5c2|e5e1e0|D
+Olmo Jerez 6579 SG|846d58|76604c|957d68|D
+Grigio Tessuto 6574 SX|7f705f|6e6051|91826e|T
+Twist Tessuto 6572 SX|bdb5ad|b0a9a0|ccc4bb|T
+Rovere Bruges 6562 SG|a08866|8f7757|b39c79|D
+Noce Athens 6424 SG|84684c|745a41|987b5b|D
+Bronzo 5456 CB|5d524d|504640|6d635d|K
+Perla 5451 CB|d1cdc9|c3bfba|dedcd8|K
+Caracalla Naturale 5430 DV|8a6b4e|74573d|a38361|D
+Caracalla Deciso 5429 DV|593e2d|4a3222|6e513f|D
+Caracalla Ardesia 5428 DV|392f2a|2a211d|493f39|D
+Altea 4983 SX|6e645c|60564e|7f746d|T
+Arduo 4980 SX|aaa59e|9a958d|bcb6b1|T
+Argilla 4758 CB|aba08f|9f9483|b9ae9d|K
+Grisaglia 4756 SX|3d362f|352f28|474139|T
+Partenone Naturale 2531 DV|533e30|4a3528|5d483a|D
+Rafia Naturale 2529 SN|c2b8a3|b6ac96|d0c6b2|T
+Iridio 2481 AR|585453|4e4949|625d5c|K
+Palladio 2480 AR|373536|282828|474244|K
+Inca 2479 AR|3a342d|2d2723|453f38|K
+Abaco Incanto 2454 DV|a89d91|9c9184|b1a79c|D
+@Color|18
+Biały Korpusowy 0110 SM#16|f9f8f6
+Czarny 0190 PE#16|1a1e1d
+Antracyt 0164 PE#16|3d3d3d
+Grafit Szary 0162 PE#16|5a5859
+Jasny Szary 0112 PE#16|c6cacb
+Biel Alpejska 8685 SM#16|fefefe
+Cajun K683 PD|9b7d73
+Biel Alpejska 8685 PD|fefefe
+Kaszmir 5981 PD|cac3bb
+Antracyt 0164 PD|3d3d3d
+Czarny 0190 PD|1a1e1d
+Ciemny Las K687 PD|454c47
+Pudrowy Róż K686 PD|c6b9b7
+Stalowy Grafit K685 PD|48484a
+Czarna Trufla K684 PD|595154
+Alpaca K682 PD|ceae92
+Macadamia K681 PD|d3c9b3
+Kamienny Beż K680 PD|e8e6d9
+Biel Alpejska 8685 BS|fefefe
+Dymiona Zieleń K521 SU|6a7966
+Ciemny Szmaragd K520 SU|3e5b59
+Mouse Gray K519 SU|999a9c
+Surf Blue K518 SU|9ec1dd
+Lazurowy Błękit K517 SU|7ba3d6
+Toffee K516 SU|d7a462
+Pikantna Czerwień K515 SU|5a2d41
+Głębia Sahary K514 SU|a66a50
+Marshmallow K513 SU|f3cdd8
+Róż Naturalny K512 SU|cfa398
+Ciemna Czekolada 7181 BS|291811
+Alby Blue 5994 SU|5b6d7e
+Platinium Disk K523 PE|797979|767676|7c7c7c|M
+Aluminium Flash K522 PE|b4b5b7|b2b3b5|b5b6b8|M
+Bazalt 0166 BS|2a2927
+Biel Alpejska 8685 GL|fefefe
+Biały Brylantowy 8681 SM|fafafc
+Biel Alpejska 8685 SM|fefefe
+Perłowy Biały 8100 SM|fefef6
+Biały Korpusowy 0110 SM|f9f8f6
+Biały Frontowy 0101 PE|fefefe
+Szary 0191 SU|d7d8d2
+Jasny Szary 0112 PE|c6cacb
+Manhattan Szary 0540 PE|c1c1c1
+Stalowo Szary 1700 PE|b6bab9
+Szary Chinchilla 0197 SU|a2a39e
+Jasny Grafit 0171 PE|838182
+Kobalt Szary 6299 BS|5b5754
+Grafit Szary 0162 PE|5a5859
+Antracyt 0164 PE|3d3d3d
+Czarny 0190 PE|1a1e1d
+Migdałowy 0564 PE|fdf8e2
+Krem 7031 BS|fefbe8
+Kość Słoniowa 0514 PE|fcf5db
+Muszla 5982 BS|dad3c0
+Beżowy 0522 PE|dad0b7
+Piaskowy 0515 PE|eadbbe
+Szampański 7045 SU|d4cbbc
+Kaszmir 5981 BS|cac3bb
+Macchiato 8533 BS|b79e8a
+Cappuccino 0301 SU|9f8e7a
+Glina Szara K096 SU|998f86
+Latte 7166 BS|73675b
+Żółty 0134 BS|edbe3c
+Pomarańczowy 0132 BS|d4761c
+Czerwień Chilli 7113 BS|ac1a24
+Ceramiczny K098 SU|81342a
+Czerwony Oxid 9551 BS|643130
+Pastelowy Zielony 7063 SU|cacfc9
+Błękitny Zmierzch K097 SU|788b89
+Zieleń Mamba 7190 BS|84b245
+Zielony Oxid 9561 BS|2a703e
+Petrol 0244 SU|415458
+Niebieski 0125 BS|285692
+Granatowy 8984 BS|1c2c3c
