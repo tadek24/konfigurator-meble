@@ -13,8 +13,8 @@ export type Mat =
 
 export type Ruch =
   /** kat0 = ustawienie drzwi w planie, rodzic = skrzydło, do którego są przykręcone (drzwi łamane) */
-  | { typ: 'zawias'; x: number; z: number; kat: number; kat0?: number; rodzic?: number; /** pełne otwarcie w radianach */ maks?: number }
-  | { typ: 'klapa'; y: number; z: number; kier: 1 | -1 }
+  | { typ: 'zawias'; x: number; z: number; kat: number; kat0?: number; rodzic?: number; /** pełne otwarcie w radianach */ maks?: number; /** o ile zawias odsuwa otwarte skrzydło od sąsiada, w mm */ odsun?: number }
+  | { typ: 'klapa'; y: number; z: number; kier: 1 | -1; odsun?: number }
   /** po = rusza dopiero, gdy drzwi są otwarte */
   | { typ: 'wysuw'; dz: number; po?: boolean }
   | { typ: 'przesuw'; dx: number }
@@ -264,7 +264,7 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
     if (s.front === 'zaslepka') { plytaFrontu('Zaślepka', x0, x1, y0, y1, 'plyta'); return }
     const jak = drzwiPodSkosem(pr, s.front, q0.fx0, q0.fx1, q1.fy1)
     if (jak.typ === 'klapa') {
-      const r = ruch({ typ: 'klapa', y: y1, z: zF, kier: -1 })
+      const r = ruch({ typ: 'klapa', y: y1, z: zF, kier: -1, odsun: tf })
       plytaFrontu('Front uchylny', x0, x1, y0, y1, s.wyk, r)
       uchwyt((x0 + x1) / 2, y0 + 40, false, Math.min(192, x1 - x0 - 60), r, 0, y0)
       okucie('Zawias z cichym domykiem', 2); okucie('Podnośnik klapy')
@@ -272,12 +272,14 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
     }
     // obok skosu drzwi otwierają się najwyżej do kąta prostego, żeby nie zajść pod niższy sufit
     const maks = jak.zablokowane ? 0 : p.skosy.some((q) => q.sciana === m.sciana) ? 1.5 : undefined
+    // zawias odsuwa skrzydło od sąsiada, chyba że jego góra opada już od samego zawiasu i weszłaby przez to w skos
+    const odsun = (x: number, lewe: boolean) => maks && (!pr || goraW(pr, x + (lewe ? 60 : -60)) >= y1) ? tf : undefined
     const raczka = (x: number, r: number, krawedz: number) => {
       const gora = pr ? Math.min(y1, goraW(pr, x) - 10, goraW(pr, krawedz) - 10) : y1
       uchwyt(x, wysY(y0, gora, Math.min(dl, gora - y0 - 60)), true, Math.min(dl, gora - y0 - 60), r, krawedz, 0)
     }
     const skrzydlo = (a: number, c: number, lewe: boolean) => {
-      const r = ruch({ typ: 'zawias', x: lewe ? a : c, z: zF, kat: lewe ? -1 : 1, maks })
+      const r = ruch({ typ: 'zawias', x: lewe ? a : c, z: zF, kat: lewe ? -1 : 1, maks, odsun: odsun(lewe ? a : c, lewe) })
       plytaFrontu('Drzwi', a, c, y0, y1, s.wyk, r)
       raczka(lewe ? c - 40 : a + 40, r, lewe ? c : a)
       okucie('Zawias z cichym domykiem', ileZawiasow(h))
@@ -285,10 +287,10 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
     const sr = (x0 + x1) / 2
     if (jak.typ === 'para') { skrzydlo(x0, sr - SZ, true); skrzydlo(sr + SZ, x1, false) }
     else if (jak.typ === 'lamaneLewe' || jak.typ === 'lamanePrawe') {
-      // pierwsze skrzydło wisi na wyższym boku, drugie składa się na nie
+      // pierwsze skrzydło wisi na wyższym boku, drugie składa się do środka i jedzie krawędzią wzdłuż frontu, więc nic nie wychodzi poza szafkę
       const lewe = jak.typ === 'lamaneLewe', kat = lewe ? -1 : 1
-      const A = ruch({ typ: 'zawias', x: lewe ? x0 : x1, z: zF, kat, maks })
-      const B = ruch({ typ: 'zawias', x: sr, z: zF + tf + 2, kat, rodzic: A, maks: 2.9 })
+      const A = ruch({ typ: 'zawias', x: lewe ? x0 : x1, z: zF, kat, maks, odsun: odsun(lewe ? x0 : x1, lewe) })
+      const B = ruch({ typ: 'zawias', x: sr, z: zF - 1, kat: -kat, rodzic: A, maks: 2.9 })
       const [a0, a1, b0, b1] = lewe ? [x0, sr - SZ, sr + SZ, x1] : [sr + SZ, x1, x0, sr - SZ]
       plytaFrontu('Drzwi łamane', a0, a1, y0, y1, s.wyk, A)
       plytaFrontu('Drzwi łamane', b0, b1, y0, y1, s.wyk, B)
