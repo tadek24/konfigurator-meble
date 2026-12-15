@@ -1,6 +1,5 @@
-/** Dane warsztatu. Uzupełnij, a w podsumowaniu pojawi się przycisk „Wyślij do stolarza”. */
+/** Dane warsztatu widoczne na stronie i wydruku. Adres do zapytań ustawia się w Vercelu (EMAIL_STOLARZA). */
 export const FIRMA = {
   nazwa: 'Konfigurator mebli',
-  email: '',
   telefon: '',
 }

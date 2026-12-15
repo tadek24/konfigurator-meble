@@ -78,6 +78,11 @@ export interface ElementSciany {
   d: number
 }
 
+/** Skos na wolnym końcu ściany: przy krawędzi ma wysokość h i dochodzi do pełnej po w milimetrach. */
+export interface Skos { sciana: number; strona: 'lewy' | 'prawy'; h: number; w: number }
+/** Środek wyspy w rzucie pomieszczenia (od lewego rogu i od ściany głównej). Jej długość to sciany[3]. */
+export interface Wyspa { x: number; z: number; obrot: 0 | 90 | 180 | 270; /** wysunięcie blatu z tyłu, na hokery */ nawis: number }
+
 export type TypUchwytu = 'reling' | 'krawedz' | 'galka' | 'listwa' | 'brak'
 export type KolorOkuc = 'czarny' | 'stal' | 'mosiadz' | 'bialy'
 
@@ -85,8 +90,8 @@ export interface Projekt {
   wersja: 1
   kategoria: KategoriaId
   uklad: Uklad
-  /** szerokości ścian: główna, lewa, prawa */
-  sciany: [number, number, number]
+  /** szerokości ścian: główna, lewa, prawa; czwarta liczba to długość wyspy */
+  sciany: number[]
   wysokosc: number
   kolorSciany: string
   plyty: Record<Rola, string>
@@ -95,5 +100,7 @@ export interface Projekt {
   okucia: KolorOkuc
   moduly: Modul[]
   elementy: ElementSciany[]
+  skosy: Skos[]
+  wyspa?: Wyspa
   uwagi: string
 }

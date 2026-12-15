@@ -70,7 +70,10 @@ let nrKom = 0
 export function powiedz(tekst: string, akcja?: { nazwa: string; f: () => void }) { ustaw({ komunikat: { tekst, akcja, nr: ++nrKom } }) }
 
 export function wczytaj(p: Projekt, widok: Widok = '3d') {
-  p.elementy ??= [] // projekty zapisane przed dodaniem okien i drzwi
+  // projekty zapisane w starszych wersjach
+  p.elementy ??= []
+  p.skosy ??= []
+  p.sciany[3] ??= 1800
   ustaw({ projekt: p, ekran: 'edytor', widok, narzedzie: 'szafka', zakladka: 'uklad', sciana: 0, modul: null, element: null, komora: null, otwarte: false, cofnij: [], ponow: [], komunikat: null })
 }
 export const zacznij = (k: KategoriaId) => wczytaj(nowyProjekt(k), 'rysunek')

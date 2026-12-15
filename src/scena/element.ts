@@ -44,14 +44,21 @@ export function siatkaElementu(e: ElementSciany, kolorSciany: THREE.Material, G:
   return g
 }
 
-/** Ściana z wyciętymi otworami, złożona z prostopadłościanów. */
-export function scianaZOtworami(mat: THREE.Material, x0: number, x1: number, H: number, G: number, otwory: ElementSciany[]): THREE.Group {
+/** Wielokąt od przodu [x, y] w mm, wyciągnięty w głąb. */
+export function wyciagnij(mat: THREE.Material, pts: [number, number][], z0: number, gl: number) {
+  const k = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x * MM, y * MM)))
+  const m = new THREE.Mesh(new THREE.ExtrudeGeometry(k, { depth: gl * MM, bevelEnabled: false }), mat)
+  m.position.z = z0 * MM
+  return m
+}
+
+/** Ściana z wyciętymi otworami i skosem, złożona z prostych kawałków. */
+export function scianaZOtworami(mat: THREE.Material, x0: number, x1: number, sufit: (x: number) => number, zalamania: number[], G: number, otwory: ElementSciany[]): THREE.Group {
   const g = new THREE.Group()
-  const xs = [...new Set([x0, x1, ...otwory.flatMap((o) => [o.x, o.x + o.w])])].filter((x) => x >= x0 && x <= x1).sort((a, b) => a - b)
-  const dodaj = (a: number, b: number, y0: number, y1: number) => {
-    if (b - a < 1 || y1 - y0 < 1) return
-    const m = new THREE.Mesh(new THREE.BoxGeometry((b - a) * MM, (y1 - y0) * MM, G * MM), mat)
-    m.position.set(((a + b) / 2) * MM, ((y0 + y1) / 2) * MM, (-G / 2 - 0.5) * MM)
+  const xs = [...new Set([x0, x1, ...zalamania, ...otwory.flatMap((o) => [o.x, o.x + o.w])])].filter((x) => x >= x0 && x <= x1).sort((a, b) => a - b)
+  const dodaj = (a: number, b: number, y0: number, ya: number, yb = ya) => {
+    if (b - a < 1 || Math.max(ya, yb) - y0 < 1) return
+    const m = wyciagnij(mat, [[a, y0], [b, y0], [b, Math.max(y0, yb)], [a, Math.max(y0, ya)]], -G - 0.5, G)
     m.receiveShadow = true
     g.add(m)
   }
@@ -59,7 +66,7 @@ export function scianaZOtworami(mat: THREE.Material, x0: number, x1: number, H: 
     const a = xs[i], b = xs[i + 1]
     let y = 0
     for (const o of otwory.filter((q) => q.x < b - 0.5 && q.x + q.w > a + 0.5).sort((p, q) => p.y - q.y)) { dodaj(a, b, y, o.y); y = Math.max(y, o.y + o.h) }
-    dodaj(a, b, y, H)
+    dodaj(a, b, y, sufit(a), sufit(b))
   }
   return g
 }

@@ -1,5 +1,5 @@
 import type { Prost } from '../model/uklad'
-import { BLAT, obszar, polozenia, przeszkody } from '../model/uklad'
+import { BLAT, WYSOKOSC, WYSPA, obszar, polozenia, profil, przeszkody, sufit, wysokoscSciany } from '../model/uklad'
 import type { Stan } from '../store'
 
 export interface Nakladka {
@@ -86,7 +86,7 @@ function miarka(g: CanvasRenderingContext2D, a: [number, number], b: [number, nu
 function rysunek(g: CanvasRenderingContext2D, n: Nakladka) {
   const { projekt, sciana } = n.stan
   const p = projekt!
-  const W = p.sciany[sciana], H = p.wysokosc
+  const W = p.sciany[sciana], H = wysokoscSciany(p, sciana)
   const rz = (x: number, y: number) => n.rzut(sciana, x, y)
   const [x0, y0] = rz(0, 0), [x1, yg] = rz(W, H)
   const yMiarki = Math.min(n.h - 30, y0 + 44)
@@ -117,15 +117,26 @@ function rysunek(g: CanvasRenderingContext2D, n: Nakladka) {
     if (W - e.x - e.w > 30) wymiar(g, c, (b + d) / 2, x1, (b + d) / 2, String(Math.round(W - e.x - e.w)), CZERWONY, p.kolorSciany)
     if (e.y > 30) wymiar(g, (a + c) / 2, y0, (a + c) / 2, d, String(Math.round(e.y)), CZERWONY, p.kolorSciany)
   }
+  // skos: wysokość przy ścianie i długość w poziomie
+  for (const s of p.skosy) if (s.sciana === sciana) {
+    const l = s.strona === 'lewy', a = l ? 0 : W - s.w, b = a + s.w
+    const [ax, ay] = rz(a, sufit(p, sciana, a)), [bx, by] = rz(b, sufit(p, sciana, b))
+    g.strokeStyle = CZERWONY; g.lineWidth = 2; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke()
+    const sx = rz(l ? 26 : W - 26, 0)[0]
+    wymiar(g, sx, y0, sx, l ? ay : by, String(s.h), CZERWONY, p.kolorSciany)
+    wymiar(g, ax, yg - 14, bx, yg - 14, String(s.w), CZERWONY)
+  }
+  if (sciana === WYSPA) { g.strokeStyle = 'rgba(35,40,43,.3)'; g.setLineDash([6, 5]); g.lineWidth = 1.5; g.strokeRect(x0, yg, x1 - x0, y0 - yg); g.setLineDash([]) }
   // uchwyty ściany
   if (n.stan.narzedzie === 'szafka') {
     const [hx, hy] = rz(sciana === 1 ? 0 : W, H / 2), [gx, gy] = rz(W / 2, H)
-    for (const [x, y, pion, i] of [[hx, hy, true, sciana], [gx, gy, false, 3]] as const) {
+    for (const [x, y, pion, i] of [[hx, hy, true, sciana], [gx, gy, false, WYSOKOSC]] as const) {
+      if (sciana === WYSPA && !pion) continue
       const akt = n.ciagnieSciane === i
       g.fillStyle = akt ? ZOLTY : '#fff'; g.strokeStyle = GRAFIT; g.lineWidth = 1.5
       const [a, b] = pion ? [10, 30] : [30, 10]
       g.beginPath(); g.roundRect(x - a / 2, y - b / 2, a, b, 3); g.fill(); g.stroke()
-      if (akt) napis(g, String(i === 3 ? H : W), pion ? x + (sciana === 1 ? 34 : -34) : x, pion ? y : y + 22, { tlo: ZOLTY, rozm: 15 })
+      if (akt) napis(g, String(i === WYSOKOSC ? H : W), pion ? x + (sciana === 1 ? 34 : -34) : x, pion ? y : y + 22, { tlo: ZOLTY, rozm: 15 })
     }
   }
 
@@ -179,7 +190,9 @@ function zaznaczenie(g: CanvasRenderingContext2D, n: Nakladka) {
     const q = q0 && (m0.rog ? { ...q0, x0: 18, x1: m.w - 18 } : q0)
     if (q) { wielokat([pk(q.x0, q.y0), pk(q.x1, q.y0), pk(q.x1, q.y1), pk(q.x0, q.y1)]); g.fillStyle = 'rgba(255,203,31,.2)'; g.fill(); g.strokeStyle = ZOLTY; g.lineWidth = 2; g.stroke() }
   }
-  const rogi: [number, number][] = [pk(0, 0), pk(m.w, 0), pk(m.w, m.h), pk(0, m.h)]
+  // pod skosem obrys idzie po górnej krawędzi szafki
+  const pr = m0 && profil(p, m0)
+  const rogi: [number, number][] = [pk(0, 0), pk(m.w, 0), ...(pr ? [...pr].reverse().map(([x, y]) => pk(x, y)) : [pk(m.w, m.h), pk(0, m.h)])]
   wielokat(rogi)
   g.strokeStyle = 'rgba(35,40,43,.55)'; g.lineWidth = 4.5; g.stroke()
   wielokat(rogi)
@@ -187,7 +200,9 @@ function zaznaczenie(g: CanvasRenderingContext2D, n: Nakladka) {
 
   if (plaski) {
     if (s.narzedzie === 'szafka') {
-      const u: [number, number][] = [pk(m.w / 2, m.h)]
+      // pod skosem uchwyt górny siedzi na najwyższym miejscu szafki
+      const szczyt = pr ? pr.filter((q) => q[1] >= Math.max(...pr.map((a) => a[1])) - 1) : null
+      const u: [number, number][] = [szczyt ? pk((szczyt[0][0] + szczyt[szczyt.length - 1][0]) / 2, szczyt[0][1]) : pk(m.w / 2, m.h)]
       if (!m.rog || m.x > 1) u.push(pk(0, m.h / 2))
       if (!m.rog || m.x < 1) u.push(pk(m.w, m.h / 2))
       if (m.y > 1) u.push(pk(m.w / 2, 0))

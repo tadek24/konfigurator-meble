@@ -1,6 +1,6 @@
 import { elem, wyp } from '../model/katalog'
 import type { Modul, Projekt } from '../model/typy'
-import { BLAT, grubKorpusu, obszar, polozenia, wlasnyFront, type PolozenieKomory } from '../model/uklad'
+import { BLAT, grubKorpusu, obszar, polozenia, profil, sufit, wysokoscSciany, zalamania, wlasnyFront, type PolozenieKomory } from '../model/uklad'
 
 /** Rysunek wnętrza komory, uproszczony jak na szkicu. Współrzędne w mm, y w dół. */
 function Wnetrze({ q, t, Y }: { q: PolozenieKomory; t: number; Y: (y: number) => number }) {
@@ -44,6 +44,7 @@ export function Schemat({ p, m, zazn, onKomora }: { p: Projekt; m: Modul; zazn?:
     <svg className="schemat" viewBox={`${-g * 2} ${-(m.blat ? BLAT : 0) - g * 2} ${m.w + g * 4} ${m.h + (m.blat ? BLAT : 0) + g * 4}`} strokeWidth={g * 0.55} role="group" aria-label="Schemat wnętrza szafki">
       {m.blat && <rect className="plyta" x={0} y={-BLAT} width={m.w} height={BLAT} />}
       <rect className="plyta" x={0} y={0} width={m.w} height={m.h - m.cokol} />
+      {(() => { const pr = profil(p, m); return pr && <path className="plyta" d={`M0 0L${pr.map(([x, y]) => `${x} ${m.h - y}`).join('L')}L${m.w} 0Z`} style={{ fill: 'var(--papier)' }} /> })()}
       {m.cokol > 0 && <rect x={t} y={m.h - m.cokol} width={m.w - 2 * t} height={m.cokol} className="cokol" />}
       {ks.map((q) => (
         <g key={q.komora.id} className="komora" role={onKomora && 'button'} tabIndex={onKomora && 0} aria-pressed={zazn === q.komora.id} aria-label={`Komora ${q.si + 1}.${q.ki + 1}: ${wyp(q.komora.typ).nazwa}`}
@@ -59,7 +60,8 @@ export function Schemat({ p, m, zazn, onKomora }: { p: Projekt; m: Modul; zazn?:
 
 /** Widok ściany od przodu do podsumowania: fronty z kierunkiem otwierania, numery i wymiary. */
 export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; numery: Map<string, number> }) {
-  const W = p.sciany[sciana], H = p.wysokosc
+  const W = p.sciany[sciana], H = wysokoscSciany(p, sciana)
+  const strop = [0, ...zalamania(p, sciana), W].sort((a, b) => a - b).map((x) => `${x} ${H - sufit(p, sciana, x)}`)
   const el = p.elementy.filter((e) => e.sciana === sciana)
   // narożna pojawia się na rysunku obu ścian, na każdej swoim ramieniem
   const ms = p.moduly.flatMap((m) => { const o = obszar(p, m, sciana); return o ? [{ ...m, x: o.x, w: o.w, zRogu: !!m.rog, lewaZakryta: o.x < 1 }] : [] })
@@ -75,7 +77,7 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
   const poziomy = [...new Set([0, ...el.filter((e) => e.typ !== 'komin').flatMap((e) => [e.y, e.y + e.h]), ...ms.flatMap((m) => [m.y, m.y + m.h + (m.blat ? BLAT : 0)]), H].map(Math.round))].sort((a, b) => a - b)
   return (
     <svg className="elewacja" viewBox={`-330 -60 ${W + 400} ${H + 430}`} strokeWidth={5}>
-      <rect x={0} y={0} width={W} height={H} className="sciana" />
+      <path d={`M0 ${H}L${strop.join('L')}L${W} ${H}Z`} className="sciana" />
       <path d={`M-40 ${H}H${W + 40}`} strokeWidth={12} />
       {el.map((e) => (
         <g key={e.id} transform={`translate(${e.x} ${Y(e.y + e.h)})`}>
@@ -88,6 +90,7 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
       {ms.map((m) => {
         const t = grubKorpusu(p, m)
         const ks = polozenia(p, m).map((q) => (m.zRogu ? { ...q, x0: m.lewaZakryta ? m.d : t, x1: m.lewaZakryta ? m.w - t : m.w - m.d, fx0: m.lewaZakryta ? m.d : 0, fx1: m.lewaZakryta ? m.w : m.w - m.d } : q))
+        const pr = profil(p, m), obrys = pr && `M0 ${m.h}L${pr.map(([x, y]) => `${x} ${m.h - y}`).join('L')}L${m.w} ${m.h}Z`
         const fronty: { x: number; y: number; w: number; h: number; otw?: string }[] = []
         if (m.przesuwne) for (let i = 0; i < m.przesuwne; i++) fronty.push({ x: t + ((m.w - 2 * t) * i) / m.przesuwne, y: m.cokol + t, w: (m.w - 2 * t) / m.przesuwne, h: m.h - m.cokol - 2 * t, otw: 'przes' })
         else for (const q of ks) {
@@ -106,6 +109,8 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
         }
         return (
           <g key={m.id} transform={`translate(${m.x} ${Y(m.y + m.h)})`}>
+            {obrys && <clipPath id={`skos-${m.id}`}><path d={obrys} /></clipPath>}
+            <g clipPath={obrys ? `url(#skos-${m.id})` : undefined}>
             <rect width={m.w} height={m.h} className="korpus" />
             {m.blat && <rect y={-BLAT} width={m.w} height={BLAT} className="blat" />}
             {fronty.map((f, i) => {
@@ -122,6 +127,8 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
                 </g>
               )
             })}
+            </g>
+            {obrys && <path d={obrys} />}
             <circle cx={m.w / 2} cy={m.h / 2} r={62} className="numer" /><text x={m.w / 2} y={m.h / 2 + 30} className="numer-t">{numery.get(m.id)}</text>
           </g>
         )

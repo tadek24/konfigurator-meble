@@ -1,5 +1,5 @@
 import type { KategoriaId, Modul, Projekt, Sekcja } from './typy'
-import { dosunRogi, komora as k, nowyElement, nowyId, przelicz, sekcja as s } from './uklad'
+import { dodajWyspe, dosunRogi, komora as k, nowyElement, nowyId, przelicz, sekcja as s } from './uklad'
 
 const PLYTY: Record<KategoriaId, Projekt['plyty']> = {
   kuchnia: { korpus: 'K680_PD/18', front: 'K521_SU/18', blat: 'K544_RW/18' },
@@ -12,9 +12,9 @@ const SCIANA: Record<KategoriaId, number> = { kuchnia: 3600, szafa: 3200, lazien
 
 export function nowyProjekt(kategoria: KategoriaId): Projekt {
   return {
-    wersja: 1, kategoria, uklad: 'prosta', sciany: [SCIANA[kategoria], 2600, 2600], wysokosc: 2600, kolorSciany: '#eceeec',
+    wersja: 1, kategoria, uklad: 'prosta', sciany: [SCIANA[kategoria], 2600, 2600, 1800], wysokosc: 2600, kolorSciany: '#eceeec',
     plyty: { ...PLYTY[kategoria] }, uslojenie: 'pion', uchwyt: kategoria === 'lazienka' ? 'brak' : kategoria === 'przedpokoj' ? 'galka' : 'krawedz',
-    okucia: kategoria === 'szafa' || kategoria === 'przedpokoj' ? 'mosiadz' : 'czarny', moduly: [], elementy: [], uwagi: '',
+    okucia: kategoria === 'szafa' || kategoria === 'przedpokoj' ? 'mosiadz' : 'czarny', moduly: [], elementy: [], skosy: [], uwagi: '',
   }
 }
 
@@ -40,22 +40,23 @@ const rogGorny = (p: Projekt, strona: 'lewy' | 'prawy') => rog(p, strona, 600, {
 
 export interface Szablon { nazwa: string; opis: string; f: (p: Projekt) => void }
 
+const kuchniaProsta = (p: Projekt) => {
+  slupek(p, 0, [s(564, [k('lodowka', 1700), k('polki', 300, 0)], { front: 'lewe' })])
+  slupek(p, 600, [s(564, [k('szuflady', 500, 2), k('piekarnik', 595), k('mikrofala', 380), k('polki', 400, 1)], { front: 'prawe' })])
+  dolna(p, 0, 1200, 300, [s(264, [k('cargo', 600, 2)])])
+  dolna(p, 0, 1500, 900, [s(864, [k('szuflady', 600, 3, { niska: true, wklad: true })], { naWierzchu: 'plyta' })])
+  dolna(p, 0, 2400, 600, [s(564, [k('zmywarka', 600)])])
+  dolna(p, 0, 3000, 600, [s(564, [k('sortownik', 600, 2)], { naWierzchu: 'zlew' })])
+  gorna(p, 0, 1200, 300, [s(264, [k('polki', 600, 2)], { front: 'lewe' })])
+  gorna(p, 0, 1500, 900, [s(864, [k('okap', 160), k('polki', 500, 1)], { front: 'para' })])
+  gorna(p, 0, 2400, 300, [s(264, [k('polki', 600, 2)], { front: 'brak' })])
+  gorna(p, 0, 2700, 900, [s(864, [k('ociekarka', 600)], { front: 'para' })])
+}
+
 export const SZABLONY: Record<KategoriaId, Szablon[]> = {
   kuchnia: [
-    {
-      nazwa: 'Przy jednej ścianie', opis: '3,6 m, słupek z lodówką i piekarnikiem', f: (p) => {
-        slupek(p, 0, [s(564, [k('lodowka', 1700), k('polki', 300, 0)], { front: 'lewe' })])
-        slupek(p, 600, [s(564, [k('szuflady', 500, 2), k('piekarnik', 595), k('mikrofala', 380), k('polki', 400, 1)], { front: 'prawe' })])
-        dolna(p, 0, 1200, 300, [s(264, [k('cargo', 600, 2)])])
-        dolna(p, 0, 1500, 900, [s(864, [k('szuflady', 600, 3, { niska: true, wklad: true })], { naWierzchu: 'plyta' })])
-        dolna(p, 0, 2400, 600, [s(564, [k('zmywarka', 600)])])
-        dolna(p, 0, 3000, 600, [s(564, [k('sortownik', 600, 2)], { naWierzchu: 'zlew' })])
-        gorna(p, 0, 1200, 300, [s(264, [k('polki', 600, 2)], { front: 'lewe' })])
-        gorna(p, 0, 1500, 900, [s(864, [k('okap', 160), k('polki', 500, 1)], { front: 'para' })])
-        gorna(p, 0, 2400, 300, [s(264, [k('polki', 600, 2)], { front: 'brak' })])
-        gorna(p, 0, 2700, 900, [s(864, [k('ociekarka', 600)], { front: 'para' })])
-      },
-    },
+    { nazwa: 'Przy jednej ścianie', opis: '3,6 m, słupek z lodówką i piekarnikiem', f: kuchniaProsta },
+    { nazwa: 'Z wyspą', opis: 'Zabudowa 3,6 m i wyspa z miejscem na hokery', f: (p) => { kuchniaProsta(p); dodajWyspe(p) } },
     {
       nazwa: 'W literę L', opis: 'Szafki narożne, karuzela i cargo', f: (p) => {
         p.uklad = 'L'; p.sciany = [3300, 2600, 2600]
@@ -129,6 +130,21 @@ export const SZABLONY: Record<KategoriaId, Szablon[]> = {
       },
     },
     {
+      nazwa: 'Pod skosem', opis: 'Poddasze, drzwi docięte do skosu', f: (p) => {
+        p.sciany = [3600, 2600, 2600, 1800]
+        p.skosy = [{ sciana: 0, strona: 'prawy', h: 1000, w: 1800 }]
+        dodaj(p, { x: 0, w: 1800, h: 2400, d: 600, cokol: 80, sekcje: [
+          s(870, [k('szuflady', 600, 3, { wewn: true }), k('drazek', 1250), k('polki', 350, 0)], { front: 'para' }),
+          s(870, [k('buty', 400, 2), k('polki', 1800, 4)], { front: 'para' }),
+        ] })
+        dodaj(p, { x: 1800, w: 1500, h: 2400, d: 600, cokol: 80, sekcje: [
+          s(474, [k('drazek', 1300), k('polki', 500, 1)], { front: 'lewe' }),
+          s(474, [k('polki', 600, 1), k('polki', 900, 2)], { front: 'lewe' }),
+          s(474, [k('polki', 1200, 2)], { front: 'lewe' }),
+        ] })
+      },
+    },
+    {
       nazwa: 'Garderoba otwarta', opis: 'W literę L, bez frontów, z oświetleniem', f: (p) => {
         p.uklad = 'L'; p.sciany = [3400, 2400, 2400]
         rog(p, 'lewy', 1000, { h: 2300, d: 500, cokol: 60, led: true }, [k('drazek', 1800), k('polki', 350, 0)], 'ukosny')
@@ -185,8 +201,14 @@ export const SZABLONY: Record<KategoriaId, Szablon[]> = {
   ],
 }
 
+/** Wstawia gotowy układ do pustego projektu. */
+export function zastosujSzablon(p: Projekt, i: number) {
+  SZABLONY[p.kategoria][i].f(p)
+  p.sciany[3] ??= 1800
+}
+
 export function zSzablonu(kat: KategoriaId, i = 0): Projekt {
   const p = nowyProjekt(kat)
-  SZABLONY[kat][i].f(p)
+  zastosujSzablon(p, i)
   return p
 }

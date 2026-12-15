@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEKORY, GRUPY, KOLEKCJE, WZORY, dekor, type Dekor } from '../model/dekory'
 import { ELEMENTY, KOLORY_OKUC, KOLORY_SCIAN, NA_WIERZCHU, UCHWYTY, WYPOSAZENIE, elem, naW, odmien, wyp } from '../model/katalog'
-import { SZABLONY, zSzablonu, nowyProjekt } from '../model/szablony'
+import { SZABLONY, zSzablonu, nowyProjekt, zastosujSzablon } from '../model/szablony'
 import type { ElementSciany, Komora, Modul, Projekt, Rola, Sekcja, TypFrontu, TypNaWierzchu, TypWnetrza, Uklad, Wykonczenie } from '../model/typy'
 import {
-  BLAT, NAZWY_WARIANTU, dodajNarozna, dosunRogi, elementPasuje, granice, kolidujeModul, komora, minRamie, rogSzafki, rogiProjektu, szafkaZProstokata, wariantyRogu, wszystkoSieMiesci, zamienNaNarozna, zmienSciane, nazwySciany, nowyId, ostrzezenia, plytaModulu, podzielKomore, podzielSekcje, przelicz, scianyProjektu, sekcja, sprawdz,
+  BLAT, NAZWY_WARIANTU, WYSOKOSC, WYSPA, dodajNarozna, ustawSkos, wolneKonce, wysokoscSciany, wyspaPasuje, dosunRogi, elementPasuje, granice, kolidujeModul, komora, minRamie, rogSzafki, rogiProjektu, szafkaZProstokata, wariantyRogu, wszystkoSieMiesci, zamienNaNarozna, zmienSciane, nazwySciany, nowyId, ostrzezenia, plytaModulu, podzielKomore, podzielSekcje, przelicz, scianyProjektu, sekcja, sprawdz,
   sprawdzWierzch, wlasnyFront, wolneMiejsce, wstaw, type Blad,
 } from '../model/uklad'
 import { miniatura, obrazAkcesorium } from '../scena/miniatury'
-import { powiedz, useStan, ustaw, zmien, zmienModul } from '../store'
-import { wstawElement } from './Menu'
+import { pobierz, powiedz, punktHistorii, useStan, ustaw, zmien, zmienModul } from '../store'
+import { wstawElement, wstawWyspe } from './Menu'
+import { Rzut } from './Rzut'
 import { Schemat } from './Schemat'
 import { Licznik, Pole, Probka, Przelacznik, Wybor } from './wspolne'
 
@@ -60,9 +61,10 @@ function UkladPomieszczenia({ p }: { p: Projekt }) {
     const bylo = p.moduly.length > 0
     zmien((q) => {
       const n = nowyProjekt(q.kategoria)
-      SZABLONY[q.kategoria][i].f(n)
+      zastosujSzablon(n, i)
       n.plyty = q.plyty; n.uchwyt = q.uchwyt; n.okucia = q.okucia; n.uslojenie = q.uslojenie; n.kolorSciany = q.kolorSciany; n.uwagi = q.uwagi
       n.moduly.forEach((m) => przelicz(n, m))
+      if (!n.wyspa) delete q.wyspa
       Object.assign(q, n)
     }, false, { modul: null, element: null, komora: null, sciana: 0, widok: '3d', narzedzie: 'szafka' })
     if (bylo) powiedz('Gotowy układ zastąpił poprzedni projekt. Możesz to cofnąć.')
@@ -77,7 +79,7 @@ function UkladPomieszczenia({ p }: { p: Projekt }) {
     const zostaje = (s: number) => scianyProjektu(n).includes(s)
     const naRogu = (m: Modul) => !m.rog || rogiProjektu(n).includes(m.rog.strona)
     const znika = p.moduly.some((m) => !zostaje(m.sciana) || !naRogu(m)) || p.elementy.some((e) => !zostaje(e.sciana))
-    zmien((q) => { q.uklad = u; q.moduly = q.moduly.filter((m) => zostaje(m.sciana) && naRogu(m)); q.elementy = q.elementy.filter((e) => zostaje(e.sciana)) }, false, { sciana: 0, modul: null, element: null, komora: null })
+    zmien((q) => { q.uklad = u; q.moduly = q.moduly.filter((m) => zostaje(m.sciana) && naRogu(m)); q.elementy = q.elementy.filter((e) => zostaje(e.sciana)); const k = wolneKonce(q); q.skosy = q.skosy.filter((s) => k.some((a) => a.sciana === s.sciana && a.strona === s.strona)); if (q.skosy.length || p.skosy.length) q.moduly.forEach((m) => przelicz(q, m)) }, false, { sciana: 0, modul: null, element: null, komora: null })
     if (znika) powiedz('To, co stało przy usuniętej ścianie i w jej rogu, zniknęło razem z nią. Możesz to cofnąć.')
   }
   const wstawRog = (strona: 'lewy' | 'prawy', w: ReturnType<typeof wariantyRogu>[number]) => {
@@ -99,14 +101,17 @@ function UkladPomieszczenia({ p }: { p: Projekt }) {
         ))}
       </div>
       <div className="pola">
-        {scianyProjektu(p).map((i) => <Pole key={i} nazwa={p.uklad === 'prosta' ? 'Szerokość ściany' : nazwySciany[i]} wartosc={p.sciany[i]} min={800} max={8000} onZmiana={(v) => scianaNa(i, v)} />)}
-        <Pole nazwa="Wysokość" wartosc={p.wysokosc} min={1800} max={4000} onZmiana={(v) => scianaNa(3, v)} />
+        {scianyProjektu(p).map((i) => <Pole key={i} nazwa={i === WYSPA ? 'Długość wyspy' : p.uklad === 'prosta' ? 'Szerokość ściany' : nazwySciany[i]} wartosc={p.sciany[i]} min={i === WYSPA ? 600 : 800} max={i === WYSPA ? 4000 : 8000} onZmiana={(v) => scianaNa(i, v)} />)}
+        <Pole nazwa="Wysokość" wartosc={p.wysokosc} min={1800} max={4000} onZmiana={(v) => scianaNa(WYSOKOSC, v)} />
       </div>
       <div className="kolory" role="group" aria-label="Kolor ściany">
         {KOLORY_SCIAN.map((k) => <button key={k.hex} style={{ background: k.hex }} title={k.nazwa} aria-label={`Kolor ściany: ${k.nazwa}`} aria-pressed={p.kolorSciany === k.hex} onClick={() => zmien((q) => { q.kolorSciany = k.hex })} />)}
       </div>
-      <h2>Okna, drzwi i przeszkody{p.uklad !== 'prosta' && <small>{nazwySciany[sciana].toLowerCase()}</small>}</h2>
+      <h2>Okna, drzwi i przeszkody{p.uklad !== 'prosta' && <small>{nazwySciany[sciana === WYSPA ? 0 : sciana].toLowerCase()}</small>}</h2>
       <div className="wybor">{ELEMENTY.map((e) => <button key={e.id} onClick={() => wstawElement(e.id)}>{e.nazwa}</button>)}</div>
+      <h2>Skosy</h2>
+      {wolneKonce(p).map((g) => <PoleSkosu key={g.sciana + g.strona} p={p} g={g} />)}
+      {(p.kategoria === 'kuchnia' || p.kategoria === 'szafa' || p.wyspa) && <PanelWyspy p={p} />}
       {rogiProjektu(p).length > 0 && (
         <>
           <h2>Szafki narożne</h2>
@@ -130,9 +135,60 @@ function UkladPomieszczenia({ p }: { p: Projekt }) {
   )
 }
 
+function PoleSkosu({ p, g }: { p: Projekt; g: ReturnType<typeof wolneKonce>[number] }) {
+  const s = p.skosy.find((q) => q.sciana === g.sciana && q.strona === g.strona)
+  const nazwa = p.uklad === 'prosta' ? (g.strona === 'lewy' ? 'Z lewej strony' : 'Z prawej strony') : `${nazwySciany[g.sciana]}, od ${g.strona === 'lewy' ? 'lewej' : 'prawej'}`
+  const zm = (z: { h: number; w: number } | null) => {
+    let ok = true
+    zmien((q) => { ok = ustawSkos(q, g, z); return ok ? undefined : false }, false, z && !s ? { sciana: g.sciana, widok: 'rysunek', narzedzie: 'szafka' } : {})
+    if (!ok) powiedz('Przy takim skosie coś się nie mieści: szafka z blatem, narożna, z drzwiami przesuwnymi albo okno. Odsuń to od skosu i spróbuj ponownie.')
+  }
+  return (
+    <div className="skos">
+      <Przelacznik nazwa={nazwa} wl={!!s} onZmiana={(v) => zm(v ? { h: 1000, w: Math.min(1500, Math.round(p.sciany[g.sciana] * 0.45)) } : null)} />
+      {s && <div className="pola dwa">
+        <Pole nazwa="Wysokość przy ścianie" wartosc={s.h} min={300} max={p.wysokosc - 100} onZmiana={(h) => zm({ ...s, h })} />
+        <Pole nazwa="Długość skosu w poziomie" wartosc={s.w} min={200} max={p.sciany[g.sciana]} onZmiana={(w) => zm({ ...s, w })} />
+      </div>}
+    </div>
+  )
+}
+
+function PanelWyspy({ p }: { p: Projekt }) {
+  const przed = useRef<Projekt | null>(null)
+  const w = p.wyspa
+  if (!w) return (
+    <>
+      <h2>Wyspa</h2>
+      <button className="przycisk" onClick={wstawWyspe}>Dodaj wyspę</button>
+    </>
+  )
+  const zm = (z: Partial<typeof w>) => {
+    let ok = true
+    zmien((q) => { q.wyspa = { ...q.wyspa!, ...z }; ok = wyspaPasuje(q); return ok ? undefined : false })
+    if (!ok) powiedz('Wyspa zaszłaby na szafki albo ścianę.')
+  }
+  return (
+    <>
+      <h2>Wyspa<small>przeciągnij ją na planie</small></h2>
+      <Rzut p={p} onWyspa={(x, z, koniec) => {
+        przed.current ??= p
+        zmien((q) => { q.wyspa = { ...q.wyspa!, x, z }; return wyspaPasuje(q) ? undefined : false }, true)
+        if (koniec) { if (pobierz().projekt !== przed.current) punktHistorii(przed.current); przed.current = null }
+      }} />
+      <div className="akcje">
+        <button className="przycisk" onClick={() => zm({ obrot: ((w.obrot + 90) % 360) as typeof w.obrot })}>Obróć o 90°</button>
+        <button className="przycisk" onClick={() => ustaw({ sciana: WYSPA, widok: 'rysunek', modul: null, element: null })}>Rysuj szafki</button>
+        <button className="przycisk grozny" onClick={() => zmien((q) => { delete q.wyspa; q.moduly = q.moduly.filter((m) => m.sciana !== WYSPA) }, false, { modul: null, komora: null, sciana: 0 })}>Usuń</button>
+      </div>
+      <div className="pola dwa"><Pole nazwa="Blat wysunięty na hokery" wartosc={w.nawis} min={0} max={400} onZmiana={(nawis) => zm({ nawis })} /></div>
+    </>
+  )
+}
+
 /* ---------- wymiary szafki ---------- */
 
-const nieMiesci = 'W tym miejscu się nie mieści: zachodzi na sąsiednią szafkę albo wychodzi poza ścianę.'
+const nieMiesci = 'W tym miejscu się nie mieści: zachodzi na sąsiednią szafkę, wychodzi poza ścianę albo nie pasuje pod skos.'
 
 function Wymiary({ p, m }: { p: Projekt; m: Modul }) {
   const g = granice(p, m)
@@ -175,7 +231,7 @@ function Wymiary({ p, m }: { p: Projekt; m: Modul }) {
       <div className="pola">
         {m.rog && <Pole nazwa={m.rog.strona === 'lewy' ? 'Ściana lewa' : 'Ściana prawa'} wartosc={Math.round(m.rog.w2)} min={g.minW} max={1500} onZmiana={(w2) => zm({ rog: { ...m.rog!, w2 } })} />}
         <Pole nazwa={m.rog ? 'Ściana główna' : 'Szerokość'} wartosc={Math.round(m.w)} min={g.minW} max={m.rog ? 1500 : p.sciany[m.sciana]} onZmiana={(w) => zm({ w })} />
-        <Pole nazwa="Wysokość" wartosc={Math.round(m.h)} min={g.minH} max={p.wysokosc} onZmiana={(h) => zm({ h })} />
+        <Pole nazwa="Wysokość" wartosc={Math.round(m.h)} min={g.minH} max={wysokoscSciany(p, m.sciana)} onZmiana={(h) => zm({ h })} />
         <Pole nazwa="Głębokość" wartosc={m.d} min={120} max={900} onZmiana={(d) => zm({ d })} />
       </div>
       <p className="dopisek">{m.blat ? `Z blatem ${m.h + BLAT} mm wysokości. ` : ''}Z frontem {m.d + 20} mm głębokości.</p>

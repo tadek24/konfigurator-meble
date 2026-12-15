@@ -1,5 +1,5 @@
 import type { Modul, Projekt, TypNaWierzchu, TypWnetrza } from './typy'
-import { dodajNarozna, kolidujeModul, obszar, ostrzezenia, polozenia, przelicz, rogiProjektu, scianyProjektu } from './uklad'
+import { dodajNarozna, WYSPA, kolidujeModul, obszar, przejscie, ostrzezenia, polozenia, przelicz, rogiProjektu, scianyProjektu } from './uklad'
 import { ponumerowane } from './czesci'
 
 export interface Uwaga {
@@ -12,6 +12,8 @@ export interface Uwaga {
 
 const ODSTEP_ZLEW_PLYTA = 400
 const MAX_POLKA = 900
+/** w centymetrach */
+const MIN_PRZEJSCIE = 90
 /** większa przerwa wygląda na zamierzoną */
 const MAX_SZCZELINA = 120
 
@@ -41,7 +43,7 @@ export function kontrola(p: Projekt): Uwaga[] {
     for (const a of ms) {
       const pion = (b: { m: Modul }) => a.m.y < b.m.y + b.m.h - 1 && b.m.y < a.m.y + a.m.h - 1
       const dalej = ms.filter((b) => b.m !== a.m && pion(b) && b.x >= a.k - 1).sort((b, c) => b.x - c.x)[0]
-      const luz = dalej ? dalej.x - a.k : s === 1 && p.uklad !== 'prosta' || (s === 0 && p.uklad === 'U') ? 0 : p.sciany[s] - a.k
+      const luz = dalej ? dalej.x - a.k : s === WYSPA ? 0 : s === 1 && p.uklad !== 'prosta' || (s === 0 && p.uklad === 'U') ? 0 : p.sciany[s] - a.k
       if (luz < 5 || luz > MAX_SZCZELINA) continue
       // poszerza się zwykła szafka, narożna zostaje
       const cel = !a.m.rog ? a.m : dalej && !dalej.m.rog ? dalej.m : null
@@ -60,6 +62,12 @@ export function kontrola(p: Projekt): Uwaga[] {
         } : undefined,
       })
     }
+  }
+
+  if (p.wyspa) {
+    const v = Math.round(przejscie(p) / 10)
+    if (v < 0) u.push({ tekst: 'Wyspa nachodzi na szafki albo ścianę. Przesuń ją na rzucie w zakładce Układ.' })
+    else if (v < MIN_PRZEJSCIE) u.push({ tekst: `Przejście obok wyspy ma ${v} cm. Wygodnie jest od ${MIN_PRZEJSCIE} cm, a przy otwartej zmywarce lub piekarniku od 110 cm.` })
   }
 
   for (const m of p.moduly) {
@@ -87,7 +95,7 @@ function kuchnia(p: Projekt, u: Uwaga[], nr: Map<string, number>) {
     if (zlewy.some((z) => odstep(pl, z) < ODSTEP_ZLEW_PLYTA)) u.push({ tekst: `Między płytą a zlewem warto zostawić co najmniej ${ODSTEP_ZLEW_PLYTA / 10} cm blatu roboczego.`, ...gdzie })
     if (p.moduly.some((m) => m.sciana === pl.m.sciana && !m.rog && m.y < 1 && m.h > 1150 && Math.max(0, m.x - pl.x1, pl.x0 - m.x - m.w) < 150)) u.push({ tekst: 'Płyta stoi tuż przy wysokiej zabudowie. Odsuń ją, żeby zmieściły się uchwyty garnków i żeby para nie niszczyła boku.', ...gdzie })
     if (p.elementy.some((e) => e.typ === 'okno' && e.sciana === pl.m.sciana && e.x < pl.x1 && pl.x0 < e.x + e.w)) u.push({ tekst: 'Płyta jest pod oknem. Trudno będzie tam zamontować okap i otwierać okno.', ...gdzie })
-    else if (!okapy.some((o) => o.m.sciana === pl.m.sciana && o.x0 < pl.x1 && pl.x0 < o.x1)) u.push({ tekst: 'Nad płytą nie ma okapu. Dodasz go do szafki wiszącej w zakładce Dodatki.', ...gdzie })
+    else if (pl.m.sciana !== WYSPA && !okapy.some((o) => o.m.sciana === pl.m.sciana && o.x0 < pl.x1 && pl.x0 < o.x1)) u.push({ tekst: 'Nad płytą nie ma okapu. Dodasz go do szafki wiszącej w zakładce Dodatki.', ...gdzie })
   }
   if (zlewy.length) for (const z of wn('zmywarka')) if (!zlewy.some((q) => odstep(q, z) < 1500)) u.push({ tekst: `Zmywarka w szafce ${nr.get(z.m.id)} stoi daleko od zlewu. Bliżej łatwiej podłączyć wodę i odpływ.`, modul: z.m.id, sciana: z.m.sciana })
 }

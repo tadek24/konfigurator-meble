@@ -71,14 +71,14 @@ export function Edytor({ ukryty }: { ukryty: boolean }) {
             <button aria-pressed={rysunek} onClick={() => ustaw({ widok: 'rysunek' })}>Rysunek</button>
             <button aria-pressed={!rysunek} onClick={() => ustaw({ widok: '3d', narzedzie: 'szafka' })}>3D</button>
           </div>
-          {rysunek && p.uklad !== 'prosta' && (
+          {rysunek && scianyProjektu(p).length > 1 && (
             <div className="widoki" role="group" aria-label="Ściana">
-              {scianyProjektu(p).sort((a, b) => [1, 0, 2].indexOf(a) - [1, 0, 2].indexOf(b)).map((i) => (
+              {scianyProjektu(p).sort((a, b) => [1, 0, 2, 3].indexOf(a) - [1, 0, 2, 3].indexOf(b)).map((i) => (
                 <button key={i} aria-pressed={s.sciana === i} onClick={() => ustaw({ sciana: i, modul: null, element: null, komora: null })}>{nazwySciany[i]}</button>
               ))}
             </div>
           )}
-          <button className="wymiar-sciany" title="Zmień wymiary ściany, dodaj okno lub drzwi" onClick={() => ustaw({ zakladka: 'uklad', modul: null, element: null, komora: null })}>Ściana {p.sciany[rysunek ? s.sciana : 0] / 10} × {p.wysokosc / 10} cm</button>
+          <button className="wymiar-sciany" title="Zmień wymiary ściany, dodaj okno lub drzwi" onClick={() => ustaw({ zakladka: 'uklad', modul: null, element: null, komora: null })}>{rysunek && s.sciana === 3 ? `Wyspa ${p.sciany[3] / 10} cm` : `Ściana ${p.sciany[rysunek ? s.sciana : 0] / 10} × ${p.wysokosc / 10} cm`}</button>
           {!pusto && <Uwagi p={p} />}
           {!pusto && <button className="otworz" aria-pressed={s.otwarte} onClick={() => ustaw({ otwarte: !s.otwarte })}>{rysunek ? (s.otwarte ? 'Pokaż fronty' : 'Ukryj fronty') : s.otwarte ? 'Zamknij szafki' : 'Otwórz szafki'}</button>}
         </div>

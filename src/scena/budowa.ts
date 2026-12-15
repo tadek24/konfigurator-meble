@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { blaty, zbuduj, type Blat, type Detal, type Os, type Plyta, type Ruch } from '../model/czesci'
 import type { Modul, Projekt } from '../model/typy'
-import { BLAT } from '../model/uklad'
+import { BLAT, WYSPA, punktWyspy } from '../model/uklad'
 import { matDekoru, matDetalu } from './materialy'
 import { KAFEL_MM, ziarnoZ } from './tekstury'
 
@@ -61,6 +61,32 @@ class Zbieracz {
       }
       this.idx.push(s, s + 1, s + 2, s, s + 2, s + 3)
       dl += L
+    }
+  }
+
+  /** Płyta o dowolnym wypukłym obrysie od przodu [x, y], grubość od z do z + sz. */
+  czolo(pts: [number, number][], z: number, sz: number, usl: Os = 'y', ziarno = 0) {
+    const ou = (ziarno % 997) / 997, ov = (ziarno % 641) / 641
+    let pole = 0
+    for (let i = 0; i < pts.length; i++) { const [a, b] = pts[i], [c, d] = pts[(i + 1) % pts.length]; pole += a * d - c * b }
+    const pl = pole < 0 ? [...pts].reverse() : pts
+    const uv = (x: number, y: number) => usl === 'x' ? this.uv.push(y / KAFEL_MM[0] + ou, x / KAFEL_MM[1] + ov) : this.uv.push(x / KAFEL_MM[0] + ou, y / KAFEL_MM[1] + ov)
+    for (const przod of [true, false]) {
+      const s = this.poz.length / 3
+      for (const [x, y] of pl) { this.poz.push(x * MM, y * MM, (przod ? z + sz : z) * MM); this.nor.push(0, 0, przod ? 1 : -1); uv(x, y) }
+      for (let i = 1; i < pl.length - 1; i++) przod ? this.idx.push(s, s + i, s + i + 1) : this.idx.push(s, s + i + 1, s + i)
+    }
+    for (let i = 0; i < pl.length; i++) {
+      const [ax, ay] = pl[i], [bx, by] = pl[(i + 1) % pl.length], L = Math.hypot(bx - ax, by - ay)
+      if (L < 0.01) continue
+      const s = this.poz.length / 3
+      for (const [x, y, zz] of [[ax, ay, z], [bx, by, z], [bx, by, z + sz], [ax, ay, z + sz]]) {
+        this.poz.push(x * MM, y * MM, zz * MM); this.nor.push((by - ay) / L, -(bx - ax) / L, 0)
+        // na krawędzi słoje biegną wzdłuż dłuższego boku
+        const wz = Math.abs(bx - ax) > Math.abs(by - ay) ? x : y
+        this.uv.push(zz / KAFEL_MM[0] + ou, wz / KAFEL_MM[1] + ov)
+      }
+      this.idx.push(s, s + 1, s + 2, s, s + 2, s + 3)
     }
   }
 
@@ -128,11 +154,13 @@ export function bryla(p: Projekt, m: Modul): Bryla {
   for (const e of b.plyty) {
     // fronty jednej szafki dzielą rysunek, żeby słoje przechodziły przez szuflady
     const ziarno = e.front ? ziarnoZ(m.id) : ziarnoZ(m.id + nr++)
-    if (e.plan) zbior(e).bryla(e.plan, e.y, e.sy, e.usl, ziarno)
+    if (e.czolo) zbior(e).czolo(e.czolo, e.z, e.sz, e.usl, ziarno)
+    else if (e.plan) zbior(e).bryla(e.plan, e.y, e.sy, e.usl, ziarno)
     else zbior(e).box(e.x, e.y, e.z, e.sx, e.sy, e.sz, e.usl, ziarno)
   }
   for (const e of b.detale) {
     if (e.k === 'walec') zbior(e).walec(e.x, e.y, e.z, e.sx, e.sy, e.os!)
+    else if (e.k === 'czolo') zbior(e).czolo(e.czolo!, e.z - e.sz / 2, e.sz)
     else if (e.k === 'bryla') zbior(e).bryla(e.plan!, e.y, e.sy)
     else if (e.k === 'box') zbior(e).box(e.x - e.sx / 2, e.y - e.sy / 2, e.z - e.sz / 2, e.sx, e.sy, e.sz)
     else {
@@ -210,9 +238,9 @@ export function siatkaBlatu(b: Blat): THREE.Mesh {
   const kaw = (x0: number, x1: number, z0: number, z1: number) => x1 - x0 > 0.5 && z.box(x0, b.y, z0, x1 - x0, BLAT, z1 - z0, 'x', ziarno)
   let x = b.x0
   for (const w of [...b.wyciecia].sort((p, q) => p.x0 - q.x0)) {
-    kaw(x, w.x0, 0, b.d); kaw(w.x0, w.x1, 0, w.z0); kaw(w.x0, w.x1, w.z1, b.d); x = w.x1
+    kaw(x, w.x0, b.z0, b.d); kaw(w.x0, w.x1, b.z0, w.z0); kaw(w.x0, w.x1, w.z1, b.d); x = w.x1
   }
-  kaw(x, b.x1, 0, b.d)
+  kaw(x, b.x1, b.z0, b.d)
   for (const s of b.skosy ?? []) z.bryla(s, b.y, BLAT, 'x', ziarno)
   const m = new THREE.Mesh(z.geometria(), matDekoru(b.dekor))
   m.castShadow = m.receiveShadow = true
@@ -223,12 +251,13 @@ export function siatkaBlatu(b: Blat): THREE.Mesh {
 export function ustawSciane(g: THREE.Object3D, p: Projekt, sciana: number) {
   if (sciana === 1) { g.position.set(0, 0, p.sciany[1] * MM); g.rotation.y = Math.PI / 2 }
   else if (sciana === 2) { g.position.set(p.sciany[0] * MM, 0, 0); g.rotation.y = -Math.PI / 2 }
+  else if (sciana === WYSPA && p.wyspa) { const [x, z] = punktWyspy(p, 0, 0); g.position.set(x * MM, 0, z * MM); g.rotation.y = (p.wyspa.obrot * Math.PI) / 180 }
   else { g.position.set(0, 0, 0); g.rotation.y = 0 }
 }
 
 export function calosc(p: Projekt): THREE.Group {
   const g = new THREE.Group()
-  const sc = [0, 1, 2].map((i) => { const s = new THREE.Group(); ustawSciane(s, p, i); g.add(s); return s })
+  const sc = [0, 1, 2, 3].map((i) => { const s = new THREE.Group(); ustawSciane(s, p, i); g.add(s); return s })
   for (const m of p.moduly) { const b = bryla(p, m); b.grupa.position.set(m.x * MM, m.y * MM, 0); sc[m.sciana].add(b.grupa) }
   for (const b of blaty(p)) sc[b.sciana].add(siatkaBlatu(b))
   return g

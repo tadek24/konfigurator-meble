@@ -1,7 +1,7 @@
 import { gruboscPlyty } from './dekory'
 import { wyp } from './katalog'
 import type { Modul, Projekt, Rog, Sekcja, Wykonczenie } from './typy'
-import { BLAT, bezKorpusu, grubKorpusu, obszar, otwartaKomora, plytaModulu, polozenia, wlasnyFront, type PolozenieKomory } from './uklad'
+import { BLAT, WYSPA, bezKorpusu, goraW, grubKorpusu, gruboscPodSkosem, obszar, otwartaKomora, plytaModulu, profil, zakresGory, polozenia, wlasnyFront, type PolozenieKomory } from './uklad'
 
 /**
  * Jedno źródło prawdy o budowie szafki: z tych części powstaje i model 3D, i lista formatek.
@@ -35,11 +35,14 @@ export interface Plyta {
   front?: boolean
   /** kształt w planie [x, z]; pierwszy punkt widzi wszystkie pozostałe */
   plan?: [number, number][]
+  /** kształt od przodu [x, y], wypukły; grubość wzdłuż z */
+  czolo?: [number, number][]
   /** część gotowego akcesorium, nie trafia na listę formatek */
   gotowe?: boolean
 }
 export interface Detal {
-  k: 'box' | 'walec' | 'kula' | 'bryla'
+  k: 'box' | 'walec' | 'kula' | 'bryla' | 'czolo'
+  czolo?: [number, number][]
   plan?: [number, number][]
   mat: Mat
   /** środek i rozmiar; dla walca sx = średnica, sy = długość */
@@ -87,29 +90,64 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
     return b.ruchy.push(r) - 1
   }
 
+  /* ---------- skos: górna krawędź szafki ---------- */
+  const pr = profil(p, m)
+  const tc = pr ? gruboscPodSkosem(pr, t) : t
+  const najnizej = (x0: number, x1: number) => (pr ? zakresGory(pr, x0, x1)[0] : m.h)
+  /** Obrys pod skosem: prostokąt x0…x1, y0…y1 ścięty o `luz` poniżej górnej krawędzi. Null, gdy skos go nie dotyka. */
+  const sciety = (x0: number, x1: number, y0: number, y1: number, luz: number): [number, number][] | null => {
+    if (!pr || najnizej(x0, x1) - luz >= y1 - 0.5) return null
+    const g = (x: number) => Math.min(y1, goraW(pr, x) - luz)
+    const xs = new Set([x0, x1, ...pr.map((q) => q[0])])
+    // przecięcie skosu z poziomem y1
+    for (let i = 1; i < pr.length; i++) { const [a, c] = [pr[i - 1], pr[i]], d = c[1] - a[1]; if (Math.abs(d) > 0.1) xs.add(a[0] + ((y1 + luz - a[1]) * (c[0] - a[0])) / d) }
+    const pts = [...xs].filter((x) => x >= x0 && x <= x1).sort((a, c) => c - a).map((x): [number, number] => [x, Math.max(y0 + 1, g(x))])
+    return [[x0, y0], [x1, y0], ...pts]
+  }
+  /** Część półki na wysokości y, która mieści się pod skosem. */
+  const podSkosem = (x0: number, x1: number, y: number): [number, number] | null => {
+    if (!pr) return [x0, x1]
+    let a = x0, c = x1
+    while (a < c && goraW(pr, a) - tc < y) a += 5
+    while (c > a && goraW(pr, c) - tc < y) c -= 5
+    return c - a < 60 ? null : [a, c]
+  }
+
   /* ---------- korpus ---------- */
   const kom = polozenia(p, m)
   const dolne = new Set(kom.filter((q) => q.ki === 0 && wyp(q.komora.typ).dolna).map((q) => q.si))
   // pralka stoi na podłodze między bokami, zmywarka na własnych nóżkach za wspólnym cokołem
   const pralki = new Set(kom.filter((q) => q.komora.typ === 'pralka').map((q) => q.si))
   const bokDol = naNogach && !pralki.size ? m.cokol : 0
-  if (!luzem && !m.rog) for (const x of [0, m.w - t]) plyta('Bok', x, bokDol, 0, t, m.h - bokDol, m.d, 'y')
+  if (!luzem && !m.rog) for (const x of [0, m.w - t]) plyta('Bok', x, bokDol, 0, t, (pr ? najnizej(x, x + t) - tc : m.h) - bokDol, m.d, 'y')
 
   const sekX = m.sekcje.map((_, i) => kom.find((q) => q.si === i)!)
   if (m.rog) { /* korpus narożny niżej */ } else if (dolne.size) sekX.forEach((q) => { if (!dolne.has(q.si)) plyta('Wieniec dolny', q.x0, m.cokol, 0, q.sekcja.w, t, m.d, 'x') })
   else plyta('Wieniec dolny', t, m.cokol, 0, m.w - 2 * t, t, m.d, 'x')
 
-  if (luzem || m.rog) { /* sprzęt podtrzymują sąsiednie szafki i blat */ } else if (m.blat && p.kategoria === 'kuchnia') {
+  if (pr) {
+    // wieniec łamie się razem ze skosem, każdy prosty kawałek to osobna płyta
+    for (let i = 1; i < pr.length; i++) {
+      const [ax, ay] = pr[i - 1], [cx, cy] = pr[i]
+      if (cx - ax < 2) continue
+      const prosty = Math.abs(ay - cy) < 0.5, g = prosty ? t : t * Math.hypot(1, (cy - ay) / (cx - ax))
+      plyta(prosty ? 'Wieniec górny' : 'Wieniec górny pod skosem, ściąć końce pod kątem', ax, Math.min(ay, cy) - g, 0, Math.hypot(cx - ax, cy - ay), t, m.d, 'x', 'przód', { czolo: [[ax, ay - g], [cx, cy - g], [cx, cy], [ax, ay]] })
+    }
+  } else if (luzem || m.rog) { /* sprzęt podtrzymują sąsiednie szafki i blat */ } else if (m.blat && p.kategoria === 'kuchnia') {
     plyta('Trawers', t, m.h - t, 0, m.w - 2 * t, t, 100, 'x')
     plyta('Trawers', t, m.h - t, m.d - 100, m.w - 2 * t, t, 100, 'x')
   } else plyta('Wieniec górny', t, m.h - t, 0, m.w - 2 * t, t, m.d, 'x')
 
   for (let i = 1; i < sekX.length; i++) {
     const y = pralki.has(i) || pralki.has(i - 1) ? 0 : dolne.has(i) || dolne.has(i - 1) ? m.cokol : m.cokol + t
-    plyta('Przegroda', sekX[i].x0 - t, y, 3, t, m.h - t - y, gl - 3, 'y')
+    plyta('Przegroda', sekX[i].x0 - t, y, 3, t, (pr ? najnizej(sekX[i].x0 - t, sekX[i].x0) - tc : m.h - t) - y, gl - 3, 'y')
   }
-  if (!luzem && !m.rog) box('hdf', m.w / 2, (m.h + m.cokol) / 2, 1.5, m.w - 6, m.h - m.cokol - 6, 3)
-  if (!luzem && !m.rog) b.hdf.push({ nazwa: 'Plecy', dl: m.h - m.cokol - 6, szer: m.w - 6 })
+  const plecy = sciety(3, m.w - 3, m.cokol + 3, m.h - 3, 3)
+  if (plecy) b.detale.push({ k: 'czolo', mat: 'hdf', czolo: plecy, x: 0, y: 0, z: 1.5, sx: 0, sy: 0, sz: 3 })
+  else if (!luzem && !m.rog) box('hdf', m.w / 2, (m.h + m.cokol) / 2, 1.5, m.w - 6, m.h - m.cokol - 6, 3)
+  if (!luzem && !m.rog) b.hdf.push({ nazwa: plecy ? 'Plecy, ściąć skos' : 'Plecy', dl: Math.round(Math.max(...(pr ?? [[0, m.h]]).map((q) => q[1]))) - m.cokol - 6, szer: m.w - 6 })
+  // wyspę widać z każdej strony, więc z tyłu dostaje panel z płyty frontowej
+  if (m.sciana === WYSPA) plyta('Panel tylny wyspy', 0, 0, -tf, m.w, m.h, tf, usl, 'dookoła', { dekor: df })
 
   if (m.cokol > 0 && !m.rog) {
     if (naNogach) {
@@ -146,6 +184,28 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
 
   const plytaFrontu = (nazwa: string, x0: number, x1: number, y0: number, y1: number, wyk: Wykonczenie, r?: number) => {
     const w = x1 - x0, h = y1 - y0
+    const sk = sciety(x0, x1, y0, y1, SZ * 2)
+    if (sk) {
+      const hs = [goraW(pr!, x0), goraW(pr!, x1)].map((v) => Math.round(Math.min(y1, v - SZ * 2) - y0)), maks = Math.max(...sk.map((q) => q[1])) - y0
+      const opis = `lewy bok ${hs[0]}, prawy ${hs[1]} mm`
+      const czolo = (mat: Mat, pts: [number, number][], z: number, sz: number) => b.detale.push({ k: 'czolo', mat, czolo: pts, x: 0, y: 0, z, sx: 0, sy: 0, sz, ruch: r, front: true })
+      if (wyk === 'szklo') {
+        okucie(`Front szklany w ramce pod skos, szerokość ${Math.round(w)}, ${opis}`)
+        czolo('szklo', sk, zF + 10, 5)
+        const sr = [sk.reduce((a, q) => a + q[0], 0) / sk.length, sk.reduce((a, q) => a + q[1], 0) / sk.length]
+        sk.forEach((a, i) => {
+          const c = sk[(i + 1) % sk.length], L = Math.hypot(c[0] - a[0], c[1] - a[1])
+          if (L < 5) return
+          let nx = -(c[1] - a[1]) / L, ny = (c[0] - a[0]) / L
+          if (nx * (sr[0] - a[0]) + ny * (sr[1] - a[1]) < 0) { nx = -nx; ny = -ny }
+          czolo('okucie', [a, c, [c[0] + nx * 20, c[1] + ny * 20], [a[0] + nx * 20, a[1] + ny * 20]], zF + 10, 20)
+        })
+        return
+      }
+      b.plyty.push({ k: 'plyta', nazwa: `${nazwa} pod skos, ${opis}`, dekor: df, x: x0, y: y0, z: zF, sx: w, sy: maks, sz: tf, usl, okl: 'dookoła', ruch: r, front: true, czolo: sk })
+      if (wyk === 'lustro') { okucie(`Lustro klejone pod skos, szerokość ${Math.round(w)}, ${opis}`); czolo('lustro', sk, zF + tf + 1.5, 3) }
+      return
+    }
     if (wyk === 'szklo') {
       const s = 20
       okucie(`Front szklany w ramce ${Math.round(w)} × ${Math.round(h)} mm`)
@@ -185,7 +245,8 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
     const skrzydlo = (a: number, c: number, lewe: boolean) => {
       const r = ruch({ typ: 'zawias', x: lewe ? a : c, z: zF, kat: lewe ? -1 : 1 })
       plytaFrontu('Drzwi', a, c, y0, y1, s.wyk, r)
-      uchwyt(lewe ? c - 40 : a + 40, wysY(y0, y1, dl), true, dl, r, lewe ? c : a, 0)
+      const gora = pr ? Math.min(y1, goraW(pr, lewe ? c - 45 : a + 45) - 10) : y1
+      uchwyt(lewe ? c - 40 : a + 40, wysY(y0, gora, Math.min(dl, gora - y0 - 60)), true, dl, r, lewe ? c : a, 0)
       okucie('Zawias z cichym domykiem', ileZawiasow(h))
     }
     if (s.front === 'para') {
@@ -245,21 +306,24 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
   const dlProw = Math.max(250, Math.floor((gl - 40) / 50) * 50)
   for (const q of kom) {
     const { komora: k, sekcja: s, y0 } = q
-    const x0 = luzem ? 2 : q.x0, x1 = luzem ? m.w - 2 : q.x1, y1 = luzem ? m.h - 2 : q.y1
+    const x0 = luzem ? 2 : q.x0, x1 = luzem ? m.w - 2 : q.x1
+    const swobodna = k.typ === 'polki' || k.typ === 'puste'
+    const y1 = luzem ? m.h - 2 : pr && !swobodna ? Math.min(q.y1, najnizej(x0, x1) - tc) : q.y1
     const w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
-    if (q.ki > 0) plyta('Półka stała', x0, y0 - t, 3, w, t, gl - 3, 'x')
+    if (q.ki > 0) { const z = podSkosem(x0, x1, y0); if (z) plyta('Półka stała', z[0], y0 - t, 3, z[1] - z[0], t, gl - 3, 'x') }
+    if (h < 60) continue
     let nr = 0
     const wysuwSrodka = () => ruch({ typ: 'wysuw', dz: Math.min(dlProw, 420) * (0.75 - 0.4 * (nr++ % 3) / 2), po: true })
 
     switch (k.typ) {
       case 'polki':
-        for (let i = 1; i <= k.n; i++) plyta('Półka', x0 + 1, y0 + (h + t) * (i / (k.n + 1)) - t, 8, w - 2, t, gl - 28, 'x')
+        for (let i = 1; i <= k.n; i++) { const yp = y0 + (h + t) * (i / (k.n + 1)) - t, z = podSkosem(x0 + 1, x1 - 1, yp + t); if (z) plyta('Półka', z[0], yp, 8, z[1] - z[0], t, gl - 28, 'x') }
         if (k.n) okucie('Podpórka półki', 4 * k.n)
         break
 
       case 'szuflady': {
         const wlasny = wlasnyFront(m, k)
-        const a = wlasny ? q.fy0 : y0, c = wlasny ? q.fy1 : y1
+        const a = wlasny ? q.fy0 : y0, c = wlasny ? Math.min(q.fy1, najnizej(q.fx0, q.fx1) - (pr ? 4 : 0)) : y1
         const H = c - a
         const niska = k.niska && k.n > 1 ? Math.min(150, H / k.n) : H / k.n
         const pozost = k.n > 1 ? (H - niska) / (k.n - 1) : H
@@ -503,7 +567,7 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
   /* ---------- oświetlenie ---------- */
   if (m.led) {
     if (m.y > 900) box('led', m.w / 2, m.cokol - 3, m.d - 60, m.w - 60, 5, 12)
-    else for (const q of sekX) box('led', (q.x0 + q.x1) / 2, m.h - t - 3, gl - 40, q.sekcja.w - 20, 5, 12)
+    else for (const q of sekX) box('led', (q.x0 + q.x1) / 2, najnizej(q.x0, q.x1) - tc - 3, gl - 40, q.sekcja.w - 20, 5, 12)
     okucie('Taśma LED z profilem', Math.round((m.y > 900 ? m.w : m.sekcje.reduce((a, s) => a + s.w, 0)) / 100) / 10, 'm')
     okucie('Zasilacz LED z włącznikiem')
   }
@@ -701,7 +765,9 @@ export function wycieciaZlewu(q: PolozenieKomory) {
 /* ---------- blaty ---------- */
 
 export interface Blat {
-  sciana: number; x0: number; x1: number; y: number; d: number; dekor: string
+  sciana: number; x0: number; x1: number; y: number
+  /** przednia i tylna krawędź, licząc od pleców szafek */
+  d: number; z0: number; dekor: string
   wyciecia: { x0: number; x1: number; z0: number; z1: number }[]
   moduly: string[]
   skosy?: [number, number][][]
@@ -710,7 +776,7 @@ export interface Blat {
 /** Sąsiadujące szafki o tej samej wysokości dostają jeden wspólny blat. */
 export function blaty(p: Projekt): Blat[] {
   const wynik: Blat[] = []
-  for (let s = 0; s < 3; s++) {
+  for (let s = 0; s < 4; s++) {
     const ms = p.moduly.flatMap((m) => { const o = m.blat && obszar(p, m, s); return o ? [{ m, x: o.x, w: o.w }] : [] }).sort((a, b) => a.x - b.x)
     for (const { m, x, w } of ms) {
       const y = m.y + m.h
@@ -723,7 +789,7 @@ export function blaty(p: Projekt): Blat[] {
       const ost = wynik.at(-1)
       if (ost && ost.sciana === s && Math.abs(ost.x1 - x) < 2 && ost.y === y && ost.d === d && ost.dekor === dek) {
         ost.x1 = x + w; ost.wyciecia.push(...wyc); ost.moduly.push(m.id)
-      } else wynik.push({ sciana: s, x0: x, x1: x + w, y, d, dekor: dek, wyciecia: wyc, moduly: [m.id] })
+      } else wynik.push({ sciana: s, x0: x, x1: x + w, y, d, z0: s === WYSPA ? -20 - (p.wyspa?.nawis ?? 0) : 0, dekor: dek, wyciecia: wyc, moduly: [m.id] })
       // przy ukośnym froncie blat zachodzi na skos
       if (s === 0 && m.rog?.front === 'ukosny') {
         const l = m.rog.strona === 'lewy', pl: [number, number][] = [[d, d], [m.w, d], [d, m.rog.w2]]
@@ -733,7 +799,7 @@ export function blaty(p: Projekt): Blat[] {
   }
   // w rogu blat ściany bocznej kończy się na krawędzi blatu ściany głównej
   for (const b of wynik) {
-    if (!b.sciana) continue
+    if (!b.sciana || b.sciana === WYSPA) continue
     const W = p.sciany[b.sciana]
     for (const g of wynik) {
       if (g.sciana || Math.abs(g.y - b.y) > 5) continue

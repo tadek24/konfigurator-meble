@@ -3,13 +3,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { blaty } from '../model/czesci'
 import type { ElementSciany, Modul, Projekt } from '../model/typy'
 import {
-  celeX, celeY, dodajNarozna, dosunRogi, granice, grubKorpusu, koliduje, kolidujeModul, narysowane, obszar, polozenia, rogiProjektu, stronaRogu, zmienSciane, przeszkody, przelicz, przyciagnij, scianyProjektu, szafkaNarozna, wariantyRogu, tnijPion, tnijPoziom,
+  celeX, celeY, dodajNarozna, dosunRogi, granice, grubKorpusu, koliduje, kolidujeModul, narysowane, obszar, polozenia, rogiProjektu, stronaRogu, zmienSciane, przeszkody, przelicz, przyciagnij, WYSOKOSC, WYSPA, profil, rzutWyspy, scianyPokoju, sufit, wysokoscSciany, zalamania, szafkaNarozna, wariantyRogu, tnijPion, tnijPoziom,
   type Prost, type WariantRogu,
 } from '../model/uklad'
 import { pobierz, powiedz, punktHistorii, subskrybuj, ustaw, zmien, type Stan } from '../store'
 import { bryla, otworz, siatkaBlatu, ustawDuchy, ustawSciane, zwolnij, type Bryla } from './budowa'
 import { poZdjeciu } from './materialy'
-import { scianaZOtworami, siatkaElementu } from './element'
+import { scianaZOtworami, siatkaElementu, wyciagnij } from './element'
 import { rysujNakladke, type Nakladka } from './nakladka'
 
 const MM = 0.001
@@ -33,12 +33,15 @@ export class Scena {
   private swiatlo = new THREE.DirectionalLight('#fff8f0', 1.6)
   /** dwa światła boczne, żeby przy układzie w U boczne ściany nie były ciemne */
   private boczne = [-1, 1].map((x) => { const l = new THREE.DirectionalLight('#fff8f0', 1.45); l.position.set(x, 0.5, 0.15); return l })
+  /** doświetla rysunek ścian, na które główne światło nie pada na wprost */
+  private czolowe = new THREE.DirectionalLight('#fff8f0', 1)
   private sciany: THREE.Group[] = []
   private pokoj = new THREE.Group()
   private bryly = new Map<string, { klucz: string; b: Bryla; o: number }>()
   private blaty: { mesh: THREE.Mesh; moduly: string[] }[] = []
   private podglad: { r: Prost; strona: 'lewy' | 'prawy'; wariant: WariantRogu } | null = null
   private kluczPokoju = ''
+  private matSkosu = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.4, depthWrite: false })
   private brudne = true
   private raf = 0
   private ost = 0
@@ -69,8 +72,8 @@ export class Scena {
     this.swiatlo.shadow.bias = -0.0004
     this.swiatlo.shadow.normalBias = 0.012
     this.swiatlo.shadow.radius = 5
-    this.scena.add(...this.boczne, this.swiatlo, this.swiatlo.target, this.pokoj)
-    for (let i = 0; i < 3; i++) { const g = new THREE.Group(); this.sciany.push(g); this.scena.add(g) }
+    this.scena.add(this.czolowe, ...this.boczne, this.swiatlo, this.swiatlo.target, this.pokoj)
+    for (let i = 0; i < 4; i++) { const g = new THREE.Group(); this.sciany.push(g); this.scena.add(g) }
     this.obs = new ResizeObserver(() => this.rozmiar())
     this.obs.observe(el)
     this.zdarzenia()
@@ -120,7 +123,7 @@ export class Scena {
     for (const m of p.moduly) {
       zywe.add(m.id)
       const { x, sciana, ...reszta } = m
-      const klucz = JSON.stringify([reszta, p.plyty, p.uslojenie, p.uchwyt, p.okucia, p.kategoria])
+      const klucz = JSON.stringify([reszta, profil(p, m), p.plyty, p.uslojenie, p.uchwyt, p.okucia, p.kategoria])
       let q = this.bryly.get(m.id)
       if (!q || q.klucz !== klucz) {
         const o = q?.o ?? 0
@@ -140,9 +143,13 @@ export class Scena {
       this.blaty = blaty(p).map((q) => { const m = siatkaBlatu(q); this.sciany[q.sciana].add(m); return { mesh: m, moduly: q.moduly } })
     }
     this.pokazSciane(s.widok === '3d' ? null : s.sciana)
+    const obrot = this.sciany[s.sciana].rotation.y
+    this.czolowe.visible = s.widok === 'rysunek' && s.sciana !== 0
+    this.czolowe.intensity = s.sciana === WYSPA ? 2.2 : 0.8
+    this.czolowe.position.set(Math.sin(obrot - 0.3), 0.6, Math.cos(obrot - 0.3))
     this.poprz = s
     const ciagnie = this.akcja?.typ === 'sciana'
-    if (b && !ciagnie && (b.widok !== s.widok || b.sciana !== s.sciana || b.projekt?.uklad !== p.uklad || b.projekt?.sciany.join() !== p.sciany.join() || b.projekt?.wysokosc !== p.wysokosc)) this.dopasuj(true)
+    if (b && !ciagnie && (b.widok !== s.widok || b.sciana !== s.sciana || b.projekt?.uklad !== p.uklad || b.projekt?.sciany.join() !== p.sciany.join() || b.projekt?.wysokosc !== p.wysokosc || b.projekt?.wyspa?.obrot !== p.wyspa?.obrot || (s.widok === 'rysunek' && s.sciana === WYSPA && b.projekt?.wyspa !== p.wyspa))) this.dopasuj(true)
     if (b?.narzedzie !== s.narzedzie) { this.ciecie = null; this.podglad = null }
     this.el.style.cursor = s.widok === '3d' ? 'grab' : 'crosshair'
     this.odswiez()
@@ -161,22 +168,28 @@ export class Scena {
   }
 
   private budujPokoj(p: Projekt) {
-    const klucz = JSON.stringify([p.uklad, p.sciany, p.wysokosc, p.kolorSciany, p.kategoria, p.elementy])
+    const klucz = JSON.stringify([p.uklad, p.sciany, p.wysokosc, p.kolorSciany, p.kategoria, p.elementy, p.skosy, p.wyspa])
     if (klucz === this.kluczPokoju) return
     this.kluczPokoju = klucz
     zwolnij(this.pokoj); this.pokoj.clear()
     this.sciany.forEach((g, i) => ustawSciane(g, p, i))
     const H = p.wysokosc * MM, W = p.sciany[0] * MM, G = 0.12
     const mat = new THREE.MeshStandardMaterial({ color: p.kolorSciany, roughness: 0.95 })
-    const dlug = Math.max(p.uklad === 'prosta' ? 1.9 : 2.3, p.uklad === 'prosta' ? 0 : p.sciany[1] * MM, p.uklad === 'U' ? p.sciany[2] * MM : 0) + (p.uklad === 'prosta' ? 0 : 0.2)
-    for (const i of scianyProjektu(p)) {
+    const w0 = rzutWyspy(p)
+    const dlug = Math.max(p.uklad === 'prosta' ? 1.9 : 2.3, p.uklad === 'prosta' ? 0 : p.sciany[1] * MM, p.uklad === 'U' ? p.sciany[2] * MM : 0, w0 ? (w0.z + w0.d) * MM + 0.7 : 0) + (p.uklad === 'prosta' ? 0 : 0.2)
+    for (const i of scianyPokoju(p)) {
       const L = p.sciany[i] * MM
       const g = new THREE.Group()
       ustawSciane(g, p, i)
       const lewo = i === 0 && p.uklad !== 'prosta' ? G : 0, prawo = i === 0 && p.uklad === 'U' ? G : 0
       const el = p.elementy.filter((e) => e.sciana === i)
-      g.add(scianaZOtworami(mat, -lewo / MM, (L + prawo) / MM, p.wysokosc, G / MM, el.filter((e) => e.typ === 'okno' || e.typ === 'drzwi' || e.typ === 'przejscie')))
-      for (const e of el) g.add(siatkaElementu(e, mat, G / MM))
+      g.add(scianaZOtworami(mat, -lewo / MM, (L + prawo) / MM, (x) => sufit(p, i, Math.min(p.sciany[i], Math.max(0, x))), zalamania(p, i), G / MM, el.filter((e) => e.typ === 'okno' || e.typ === 'drzwi' || e.typ === 'przejscie')))
+      for (const e of el) g.add(siatkaElementu(e.typ === 'komin' ? { ...e, h: Math.min(e.h, sufit(p, i, e.x), sufit(p, i, e.x + e.w)) } : e, mat, G / MM))
+      // połać dachu jako półprzezroczysta płyta nad zabudową
+      for (const s of p.skosy) if (s.sciana === i) {
+        const a = s.strona === 'lewy' ? 0 : p.sciany[i] - s.w, b = a + s.w, ya = sufit(p, i, a), yb = sufit(p, i, b)
+        g.add(wyciagnij(this.matSkosu, [[a, ya], [b, yb], [b, yb + 40], [a, ya + 40]], 0, 900))
+      }
       g.userData.sciana = i
       this.pokoj.add(g)
     }
@@ -201,7 +214,7 @@ export class Scena {
   private kadr(widok: Stan['widok'], w: number, h: number): Kamera {
     const s = pobierz(), p = s.projekt!
     const asp = w / h
-    const H = p.wysokosc * MM, W = p.sciany[widok === 'rysunek' ? s.sciana : 0] * MM
+    const H = (widok === 'rysunek' ? wysokoscSciany(p, s.sciana) : p.wysokosc) * MM, W = p.sciany[widok === 'rysunek' ? s.sciana : 0] * MM
     if (widok === 'rysunek') {
       const mx = w < 600 ? 60 : 96, mg = 72, md = 136
       const zakres = Math.max(H / Math.max(0.3, 1 - (mg + md) / h), W / asp / Math.max(0.3, 1 - (2 * mx) / w))
@@ -209,11 +222,12 @@ export class Scena {
       const c = new THREE.Vector3(W / 2, H / 2 - ((md - mg) / 2 / h) * zakres, 0).applyEuler(g.rotation).add(g.position)
       return { x: c.x, y: c.y, z: c.z, az: g.rotation.y, el: 0, fov: 2, zakres }
     }
-    const bok = p.uklad === 'prosta' ? 0.6 : Math.max(p.sciany[1], p.uklad === 'U' ? p.sciany[2] : 0) * MM
+    const wys = rzutWyspy(p)
+    const bok = wys ? Math.max((wys.z + wys.d) * MM, p.uklad === 'prosta' ? 0 : p.sciany[1] * MM) : p.uklad === 'prosta' ? 0.6 : Math.max(p.sciany[1], p.uklad === 'U' ? p.sciany[2] : 0) * MM
     const az = p.uklad === 'L' ? 0.62 : p.uklad === 'U' ? 0.02 : -0.42
     const szer = W * Math.cos(az) + bok * Math.abs(Math.sin(az))
     const zakres = Math.max((H + bok * 0.4) * 1.24, (szer * 1.32) / asp)
-    return { x: W / 2, y: H * (p.uklad === 'prosta' ? 0.38 : 0.34), z: bok * 0.32, az, el: p.uklad === 'U' ? 0.48 : 0.2, fov: 30, zakres }
+    return { x: W / 2, y: H * (p.uklad === 'prosta' ? 0.38 : 0.34), z: bok * 0.32, az, el: p.uklad === 'U' ? 0.48 : wys ? 0.42 : 0.2, fov: 30, zakres }
   }
 
   dopasuj(animuj = true) {
@@ -371,15 +385,15 @@ export class Scena {
     if (m) { const o = obszar(p, m, s.sciana); return o ? { id: m.id, x: o.x, y: m.y, w: o.w, h: m.h, m } : null }
     return e && e.sciana === s.sciana ? { id: e.id, x: e.x, y: e.y, w: e.w, h: e.h, e } : null
   }
-  /** Uchwyt do zmiany szerokości ściany (0–2) albo wysokości (3). */
+  /** Uchwyt do zmiany szerokości ściany, długości wyspy albo wysokości pomieszczenia. */
   private uchwytSciany(e: PointerEvent): number | null {
     const s = pobierz(), p = s.projekt!
     if (s.widok !== 'rysunek' || s.narzedzie !== 'szafka') return null
     const q = this.naScianie(e)
     if (!q) return null
     const tol = (e.pointerType === 'touch' ? 24 : 14) * this.mmPx(), W = p.sciany[s.sciana]
-    if (Math.abs(q.x - (s.sciana === 1 ? 0 : W)) < tol && Math.abs(q.y - p.wysokosc / 2) < tol * 1.6) return s.sciana
-    if (Math.abs(q.y - p.wysokosc) < tol && Math.abs(q.x - W / 2) < tol * 1.6) return 3
+    if (Math.abs(q.x - (s.sciana === 1 ? 0 : W)) < tol && Math.abs(q.y - wysokoscSciany(p, s.sciana) / 2) < tol * 1.6) return s.sciana
+    if (s.sciana !== WYSPA && Math.abs(q.y - p.wysokosc) < tol && Math.abs(q.x - W / 2) < tol * 1.6) return WYSOKOSC
     return null
   }
 
@@ -456,7 +470,7 @@ export class Scena {
       return
     }
     if (s.modul || s.element) ustaw({ modul: null, element: null, komora: null })
-    if (q.x < -60 || q.x > p.sciany[s.sciana] + 60 || q.y < -120 || q.y > p.wysokosc + 60) return
+    if (q.x < -60 || q.x > p.sciany[s.sciana] + 60 || q.y < -120 || q.y > wysokoscSciany(p, s.sciana) + 60) return
     const zas = 12 * this.mmPx()
     this.el.dataset.rysuje = '1'
     this.akcja = { typ: 'rysuj', x0: przyciagnij(q.x, celeX(p, s.sciana), zas), y0: Math.max(0, przyciagnij(q.y, celeY(p, s.sciana), q.y < 250 ? 260 : zas)), r: null }
@@ -475,7 +489,7 @@ export class Scena {
         else if (s.narzedzie !== 'szafka') this.planujCiecie(e)
         else {
           const u = this.uchwytPod(e), sc = this.uchwytSciany(e)
-          this.el.style.cursor = sc !== null ? (sc === 3 ? 'ns-resize' : 'ew-resize') : u ? (u.u === 'l' || u.u === 'p' ? 'ew-resize' : 'ns-resize') : this.trafiony(e) || this.trafionyElement(e) ? 'move' : 'crosshair'
+          this.el.style.cursor = sc !== null ? (sc === WYSOKOSC ? 'ns-resize' : 'ew-resize') : u ? (u.u === 'l' || u.u === 'p' ? 'ew-resize' : 'ns-resize') : this.trafiony(e) || this.trafionyElement(e) ? 'move' : 'crosshair'
         }
         this.odswiez()
       }
@@ -495,7 +509,7 @@ export class Scena {
       if (!a.ruszone && Math.hypot(dx, dy) < 5) return
       a.ruszone = true; a.x = e.clientX; a.y = e.clientY
       if (a.typ === 'przesun') { this.przesunKamere(dx, dy); return }
-      const gr: [number, number] = p.uklad === 'prosta' ? [-1.35, 1.35] : p.uklad === 'L' ? [-0.35, 1.9] : [-1.1, 1.1]
+      const gr: [number, number] = p.wyspa ? [-3.1, 3.1] : p.uklad === 'prosta' ? [-1.35, 1.35] : p.uklad === 'L' ? [-0.35, 1.9] : [-1.1, 1.1]
       this.cel.az = this.k.az = Math.min(gr[1], Math.max(gr[0], this.cel.az - dx * 0.006))
       this.cel.el = this.k.el = Math.min(1.35, Math.max(-0.02, this.cel.el + dy * 0.005))
       this.odswiez()
@@ -506,7 +520,7 @@ export class Scena {
     if (a.typ === 'rysuj') {
       const W = p.sciany[s.sciana]
       const x1 = Math.min(W, Math.max(0, przyciagnij(q.x, celeX(p, s.sciana), zas)))
-      const y1 = Math.min(p.wysokosc, Math.max(0, przyciagnij(q.y, celeY(p, s.sciana), zas)))
+      const y1 = Math.min(wysokoscSciany(p, s.sciana), Math.max(0, przyciagnij(q.y, celeY(p, s.sciana), zas)))
       const x0 = Math.min(W, Math.max(0, a.x0))
       let r: Prost = { x: Math.min(x0, x1), y: Math.min(a.y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - a.y0) }
       // rysowany prostokąt zatrzymuje się na sąsiednich szafkach
@@ -529,11 +543,11 @@ export class Scena {
       const wolne = (xx: number, yy: number) => mod ? !kolidujeModul(a.przed, { ...mod, x: xx, y: yy }) : !koliduje(a.przed, s.sciana, { x: xx, y: yy, w: m0.w, h: m0.h }, a.id, gl)
       const W = p.sciany[s.sciana]
       // narożna nie rusza się z rogu, a drzwi i komin z podłogi
-      const gx = mod?.rog ? mod.x : Math.min(W - m0.w, Math.max(0, x)), gy = el0 && (el0.typ === 'drzwi' || el0.typ === 'przejscie' || el0.typ === 'komin') ? 0 : Math.min(p.wysokosc - m0.h, y)
+      const gx = mod?.rog ? mod.x : Math.min(W - m0.w, Math.max(0, x)), gy = el0 && (el0.typ === 'drzwi' || el0.typ === 'przejscie' || el0.typ === 'komin') ? 0 : Math.min(wysokoscSciany(p, s.sciana) - m0.h, y)
       const cel = wolne(gx, gy) ? [gx, gy] : wolne(gx, akt.y) ? [gx, akt.y] : wolne(akt.x, gy) ? [akt.x, gy] : null
       if (!cel || (cel[0] === akt.x && cel[1] === akt.y)) return
       a.ruszone = true
-      zmien((pp) => { const m = (mod ? pp.moduly : pp.elementy).find((b) => b.id === a.id)!; m.x = cel[0]; m.y = cel[1] }, true)
+      zmien((pp) => { const m = (mod ? pp.moduly : pp.elementy).find((b) => b.id === a.id)!; m.x = cel[0]; m.y = cel[1]; if (pp.skosy.length && 'sekcje' in m) przelicz(pp, m) }, true)
     } else if (a.typ === 'rozmiar') {
       const mod = a.przed.moduly.find((m) => m.id === a.id)
       const m0 = (mod ?? a.przed.elementy.find((m) => m.id === a.id))!
@@ -563,9 +577,9 @@ export class Scena {
       }, true)
     } else if (a.typ === 'sciana') {
       // lewa ściana rośnie od strony przeciwnej do rogu
-      const surowa = a.i === 3 ? q.y : a.i === 1 ? p.sciany[1] - q.x : q.x
-      const v = Math.round(Math.min(a.i === 3 ? 4000 : 8000, Math.max(a.i === 3 ? 1800 : 800, surowa)) / 10) * 10
-      if (v === (a.i === 3 ? p.wysokosc : p.sciany[a.i])) return
+      const surowa = a.i === WYSOKOSC ? q.y : a.i === 1 ? p.sciany[1] - q.x : q.x
+      const v = Math.round(Math.min(a.i === WYSOKOSC ? 4000 : a.i === WYSPA ? 4000 : 8000, Math.max(a.i === WYSOKOSC ? 1800 : a.i === WYSPA ? 600 : 800, surowa)) / 10) * 10
+      if (v === (a.i === WYSOKOSC ? p.wysokosc : p.sciany[a.i])) return
       const pr = structuredClone(a.przed)
       a.odmowa = !zmienSciane(pr, a.i, v)
       if (a.odmowa) return

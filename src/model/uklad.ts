@@ -1,6 +1,6 @@
 import { dekor, gruboscPlyty } from './dekory'
 import { elem, naW, wyp } from './katalog'
-import type { ElementSciany, Komora, Modul, Projekt, Rog, Sekcja, TypElementu, TypNaWierzchu, TypWnetrza } from './typy'
+import type { ElementSciany, Komora, Modul, Projekt, Rog, Sekcja, Skos, TypElementu, TypNaWierzchu, TypWnetrza } from './typy'
 
 let licznik = 0
 export const nowyId = () => Date.now().toString(36).slice(-5) + (licznik++).toString(36) + Math.random().toString(36).slice(2, 5)
@@ -37,15 +37,20 @@ export function dopasuj(wart: number[], cel: number, stale: boolean[], min: numb
 }
 
 export const wnetrzeW = (p: Projekt, m: Modul, ile = m.sekcje.length) => m.w - grubKorpusu(p, m) * (ile + 1)
-export const wnetrzeH = (p: Projekt, m: Modul, ile: number) => m.h - m.cokol - grubKorpusu(p, m) * (ile + 1)
+/** `H` to wysokość sekcji w najwyższym miejscu, pod skosem mniejsza niż wysokość szafki. */
+export const wnetrzeH = (p: Projekt, m: Modul, ile: number, H = m.h) => H - m.cokol - grubKorpusu(p, m) * (ile + 1)
 
 /** Przelicza sekcje i komory po zmianie wymiarów. `pinS`/`pinK` to elementy, których wymiar ma zostać. */
 export function przelicz(p: Projekt, m: Modul, pinS?: string, pinK?: string) {
   const ws = dopasuj(m.sekcje.map((s) => s.w), wnetrzeW(p, m), m.sekcje.map((s) => s.id === pinS), MIN_SEKCJA)
+  const t = grubKorpusu(p, m), pr = profil(p, m)
+  let x = t
   m.sekcje.forEach((s, i) => {
     s.w = ws[i]
+    const H = pr ? Math.round(zakresGory(pr, i ? x - t / 2 : 0, i === ws.length - 1 ? m.w : x + s.w + t / 2)[1]) : m.h
+    x += s.w + t
     const hs = dopasuj(
-      s.komory.map((k) => k.h), wnetrzeH(p, m, s.komory.length),
+      s.komory.map((k) => k.h), wnetrzeH(p, m, s.komory.length, H),
       s.komory.map((k) => k.id === pinK || !!wyp(k.typ).stala), MIN_KOMORA,
     )
     s.komory.forEach((k, j) => (k.h = hs[j]))
@@ -63,15 +68,18 @@ export interface PolozenieKomory {
 export function polozenia(p: Projekt, m: Modul): PolozenieKomory[] {
   const t = grubKorpusu(p, m)
   const wynik: PolozenieKomory[] = []
+  const pr = profil(p, m)
   let x = t
   m.sekcje.forEach((s, si) => {
+    const fx0 = si === 0 ? 0 : x - t / 2, fx1 = si === m.sekcje.length - 1 ? m.w : x + s.w + t / 2
+    const H = pr ? Math.round(zakresGory(pr, fx0, fx1)[1]) : m.h
     let y = m.cokol + t
     s.komory.forEach((k, ki) => {
       const ost = ki === s.komory.length - 1
       wynik.push({
         sekcja: s, komora: k, si, ki, x0: x, x1: x + s.w, y0: y, y1: y + k.h,
-        fx0: si === 0 ? 0 : x - t / 2, fx1: si === m.sekcje.length - 1 ? m.w : x + s.w + t / 2,
-        fy0: ki === 0 ? m.cokol : y - t / 2, fy1: ost ? m.h : y + k.h + t / 2,
+        fx0, fx1,
+        fy0: ki === 0 ? m.cokol : y - t / 2, fy1: ost ? H : y + k.h + t / 2,
       })
       y += k.h + t
     })
@@ -98,8 +106,118 @@ export const sekcja = (w: number, komory: Komora[], reszta: Partial<Sekcja> = {}
 export interface Prost { x: number; y: number; w: number; h: number }
 export const nachodza = (a: Prost, b: Prost) => a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1
 
-export const scianyProjektu = (p: Projekt) => (p.uklad === 'prosta' ? [0] : p.uklad === 'L' ? [0, 1] : [0, 1, 2])
-export const nazwySciany = ['Ściana główna', 'Ściana lewa', 'Ściana prawa']
+export const WYSPA = 3
+/** numer „ściany” oznaczający wysokość pomieszczenia */
+export const WYSOKOSC = 9
+export const scianyPokoju = (p: Projekt) => (p.uklad === 'prosta' ? [0] : p.uklad === 'L' ? [0, 1] : [0, 1, 2])
+/** Wszystko, na czym można rysować szafki: ściany i wyspa. */
+export const scianyProjektu = (p: Projekt) => [...scianyPokoju(p), ...(p.wyspa ? [WYSPA] : [])]
+export const nazwySciany = ['Ściana główna', 'Ściana lewa', 'Ściana prawa', 'Wyspa']
+export const wysokoscSciany = (p: Projekt, sciana: number) => (sciana === WYSPA ? 1200 : p.wysokosc)
+
+/* ---------- skosy ---------- */
+
+/** odstęp szafki od skosu */
+export const LUZ_SKOSU = 15
+/** Końce ścian, które nie są rogiem pomieszczenia, więc może przy nich być skos. */
+export const wolneKonce = (p: Projekt): Pick<Skos, 'sciana' | 'strona'>[] =>
+  p.uklad === 'prosta' ? [{ sciana: 0, strona: 'lewy' }, { sciana: 0, strona: 'prawy' }]
+    : p.uklad === 'L' ? [{ sciana: 1, strona: 'lewy' }, { sciana: 0, strona: 'prawy' }]
+      : [{ sciana: 1, strona: 'lewy' }, { sciana: 2, strona: 'prawy' }]
+
+/** Wysokość sufitu nad punktem x ściany. */
+export function sufit(p: Projekt, sciana: number, x: number) {
+  const H = wysokoscSciany(p, sciana)
+  let v = H
+  for (const s of p.skosy) if (s.sciana === sciana) {
+    const d = s.strona === 'lewy' ? x : p.sciany[sciana] - x
+    if (d < s.w) v = Math.min(v, s.h + ((H - s.h) * Math.max(0, d)) / s.w)
+  }
+  return v
+}
+/** Miejsca, w których sufit się załamuje. */
+export const zalamania = (p: Projekt, sciana: number) => p.skosy.filter((s) => s.sciana === sciana).map((s) => (s.strona === 'lewy' ? s.w : p.sciany[sciana] - s.w))
+
+export type Profil = [number, number][]
+/** Górna krawędź szafki jako łamana w jej układzie, albo null, gdy skos jej nie dotyka. */
+export function profil(p: Projekt, m: Modul): Profil | null {
+  if (m.rog || !p.skosy.some((s) => s.sciana === m.sciana)) return null
+  const g = (x: number) => Math.min(m.h, sufit(p, m.sciana, m.x + x) - m.y - LUZ_SKOSU)
+  if (g(0) > m.h - 0.5 && g(m.w) > m.h - 0.5) return null
+  const xs = new Set([0, m.w, ...zalamania(p, m.sciana).map((x) => x - m.x)])
+  for (const s of p.skosy) if (s.sciana === m.sciana) {
+    // tu skos schodzi poniżej wysokości szafki
+    const d = ((m.h + m.y + LUZ_SKOSU - s.h) * s.w) / (wysokoscSciany(p, m.sciana) - s.h)
+    xs.add((s.strona === 'lewy' ? d : p.sciany[m.sciana] - d) - m.x)
+  }
+  return [...xs].filter((x) => x >= 0 && x <= m.w).sort((a, b) => a - b).map((x): [number, number] => [x, g(x)])
+}
+export function goraW(pr: Profil, x: number) {
+  for (let i = 1; i < pr.length; i++) if (x <= pr[i][0]) { const [a, b] = [pr[i - 1], pr[i]]; return b[0] - a[0] < 0.01 ? Math.min(a[1], b[1]) : a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]) }
+  return pr[pr.length - 1][1]
+}
+/** Najniższy i najwyższy punkt górnej krawędzi między x0 a x1. */
+export function zakresGory(pr: Profil, x0: number, x1: number): [number, number] {
+  const v = [goraW(pr, x0), goraW(pr, x1), ...pr.filter(([x]) => x > x0 && x < x1).map((q) => q[1])]
+  return [Math.min(...v), Math.max(...v)]
+}
+/** Grubość płyty mierzona pionowo na najbardziej stromym kawałku skosu. */
+export function gruboscPodSkosem(pr: Profil, t: number) {
+  let k = 0
+  for (let i = 1; i < pr.length; i++) if (pr[i][0] - pr[i - 1][0] > 1) k = Math.max(k, Math.abs((pr[i][1] - pr[i - 1][1]) / (pr[i][0] - pr[i - 1][0])))
+  return t * Math.hypot(1, k)
+}
+/** Po zmianie skosu albo przesunięciu szafki wnętrze dopasowuje się do nowej wysokości. */
+export const przeliczWszystko = (p: Projekt) => p.moduly.forEach((m) => przelicz(p, m))
+
+function podSufitem(p: Projekt, m: Modul) {
+  if (!p.skosy.length) return true
+  if (obszary(p, m).every((o) => Math.min(sufit(p, o.sciana, o.x), sufit(p, o.sciana, o.x + o.w)) >= m.y + pelnaWysokosc(m) - 1)) return true
+  if (m.rog || m.przesuwne || m.blat) return false
+  const pr = profil(p, m)
+  return !pr || Math.min(pr[0][1], pr[pr.length - 1][1]) - m.cokol >= 220
+}
+
+/* ---------- wyspa ---------- */
+
+export interface Plan { x: number; z: number; w: number; d: number }
+export const GLEBOKOSC_WYSPY = 600
+/** Punkt z układu wyspy (x wzdłuż, z ku frontom) w rzucie pomieszczenia. */
+export function punktWyspy(p: Projekt, x: number, z: number): [number, number] {
+  const w = p.wyspa!, a = (w.obrot * Math.PI) / 180, dx = x - p.sciany[WYSPA] / 2, dz = z - GLEBOKOSC_WYSPY / 2
+  return [w.x + dx * Math.cos(a) + dz * Math.sin(a), w.z - dx * Math.sin(a) + dz * Math.cos(a)]
+}
+const ramka = (a: [number, number], b: [number, number]): Plan => ({ x: Math.min(a[0], b[0]), z: Math.min(a[1], b[1]), w: Math.abs(a[0] - b[0]), d: Math.abs(a[1] - b[1]) })
+/** Ślad szafki na podłodze. Narożna zwraca dwa prostokąty. */
+export function rzuty(p: Projekt, m: Modul): Plan[] {
+  const gl = m.blat ? Math.max(m.d + 42, 0) : pelnaGlebokosc(m)
+  if (m.sciana === WYSPA) return p.wyspa ? [ramka(punktWyspy(p, m.x, -20 - (m.blat ? p.wyspa.nawis : 0)), punktWyspy(p, m.x + m.w, gl))] : []
+  return obszary(p, m).map((o) => o.sciana === 0 ? { x: o.x, z: 0, w: o.w, d: gl }
+    : o.sciana === 1 ? { x: 0, z: p.sciany[1] - o.x - o.w, w: gl, d: o.w } : { x: p.sciany[0] - gl, z: o.x, w: gl, d: o.w })
+}
+export function rzutWyspy(p: Projekt): Plan | null {
+  if (!p.wyspa) return null
+  const r = p.moduly.filter((m) => m.sciana === WYSPA).flatMap((m) => rzuty(p, m))
+  if (!r.length) return ramka(punktWyspy(p, 0, 0), punktWyspy(p, p.sciany[WYSPA], GLEBOKOSC_WYSPY))
+  const x = Math.min(...r.map((q) => q.x)), z = Math.min(...r.map((q) => q.z))
+  return { x, z, w: Math.max(...r.map((q) => q.x + q.w)) - x, d: Math.max(...r.map((q) => q.z + q.d)) - z }
+}
+/** Najwęższe przejście wokół wyspy; ujemne, gdy na coś nachodzi. */
+export function przejscie(p: Projekt): number {
+  const w = rzutWyspy(p)
+  if (!w) return Infinity
+  const inne = p.moduly.filter((m) => m.sciana !== WYSPA && m.y < 900).flatMap((m) => rzuty(p, m))
+  for (const e of p.elementy) if (e.d > 0 && e.y < 900) inne.push(e.sciana === 0 ? { x: e.x, z: 0, w: e.w, d: e.d } : e.sciana === 1 ? { x: 0, z: p.sciany[1] - e.x - e.w, w: e.d, d: e.w } : { x: p.sciany[0] - e.d, z: e.x, w: e.d, d: e.w })
+  let v = w.z
+  if (p.uklad !== 'prosta') v = Math.min(v, w.z < p.sciany[1] ? w.x : Infinity)
+  if (p.uklad === 'U') v = Math.min(v, w.z < p.sciany[2] ? p.sciany[0] - w.x - w.w : Infinity)
+  for (const o of inne) {
+    const dx = Math.max(o.x - w.x - w.w, w.x - o.x - o.w), dz = Math.max(o.z - w.z - w.d, w.z - o.z - o.d)
+    v = Math.min(v, dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz))
+  }
+  return v
+}
+export const wyspaPasuje = (p: Projekt) => !p.wyspa || przejscie(p) >= -1
 
 export const pelnaGlebokosc = (m: Modul) => m.d + 22
 export const pelnaWysokosc = (m: Modul) => m.h + (m.blat ? BLAT : 0)
@@ -142,30 +260,44 @@ export function przeszkody(p: Projekt, sciana: number, bez?: string, glebokosc?:
 }
 
 export function koliduje(p: Projekt, sciana: number, r: Prost, bez?: string, glebokosc?: number) {
-  if (r.x < -1 || r.x + r.w > p.sciany[sciana] + 1 || r.y < -1 || r.y + r.h > p.wysokosc + 1) return true
+  if (r.x < -1 || r.x + r.w > p.sciany[sciana] + 1 || r.y < -1 || r.y + r.h > wysokoscSciany(p, sciana) + 1) return true
   return przeszkody(p, sciana, bez, glebokosc).some((o) => nachodza(o, r))
 }
 export const kolidujeModul = (p: Projekt, m: Modul) =>
-  obszary(p, m).some((o) => koliduje(p, o.sciana, { x: o.x, y: m.y, w: o.w, h: pelnaWysokosc(m) }, m.id, pelnaGlebokosc(m)))
-const kolidujeElement = (p: Projekt, e: ElementSciany) => koliduje(p, e.sciana, e, e.id, Math.max(2, e.d))
-export const wszystkoSieMiesci = (p: Projekt) => !p.moduly.some((m) => kolidujeModul(p, m)) && !p.elementy.some((e) => kolidujeElement(p, e))
+  !podSufitem(p, m) || obszary(p, m).some((o) => koliduje(p, o.sciana, { x: o.x, y: m.y, w: o.w, h: pelnaWysokosc(m) }, m.id, pelnaGlebokosc(m)))
+const kolidujeElement = (p: Projekt, e: ElementSciany) =>
+  (e.typ !== 'komin' && Math.min(sufit(p, e.sciana, e.x), sufit(p, e.sciana, e.x + e.w)) < e.y + e.h - 1) || koliduje(p, e.sciana, e, e.id, Math.max(2, e.d))
+export const wszystkoSieMiesci = (p: Projekt) => !p.moduly.some((m) => kolidujeModul(p, m)) && !p.elementy.some((e) => kolidujeElement(p, e)) && wyspaPasuje(p)
 
 /** Szafki narożne zawsze trzymają się swojego rogu. */
 export function dosunRogi(p: Projekt) {
   for (const m of p.moduly) if (m.rog) { m.sciana = 0; m.x = m.rog.strona === 'lewy' ? 0 : p.sciany[0] - m.w }
 }
 
-/** Zmienia szerokość ściany (i = 0…2) albo wysokość pomieszczenia (i = 3). Zwraca false, gdy meble się nie mieszczą. */
+/** Zmienia szerokość ściany albo wysokość pomieszczenia (i = WYSOKOSC). Zwraca false, gdy meble się nie mieszczą. */
 export function zmienSciane(p: Projekt, i: number, v: number): boolean {
-  if (i === 3) p.wysokosc = v
+  if (i === WYSOKOSC) p.wysokosc = v
   else {
     const d = v - p.sciany[i]
     p.sciany[i] = v
     // na lewej ścianie róg jest z prawej strony, więc meble trzymają się rogu
     if (i === 1) for (const q of [...p.moduly, ...p.elementy]) if (q.sciana === 1) q.x += d
   }
-  for (const e of p.elementy) if (e.typ === 'komin' && i === 3) e.h = v
+  for (const e of p.elementy) if (e.typ === 'komin' && i === WYSOKOSC) e.h = v
+  if (p.skosy.some((s) => s.h > wysokoscSciany(p, s.sciana) - 100) || skosyZaDlugie(p)) return false
   dosunRogi(p)
+  if (p.skosy.length) przeliczWszystko(p)
+  return wszystkoSieMiesci(p)
+}
+
+const skosyZaDlugie = (p: Projekt) => [0, 1, 2].some((i) => p.skosy.filter((s) => s.sciana === i).reduce((a, s) => a + s.w, 0) > p.sciany[i])
+
+/** Dodaje, zmienia albo (null) usuwa skos. */
+export function ustawSkos(p: Projekt, gdzie: Pick<Skos, 'sciana' | 'strona'>, z: { h: number; w: number } | null): boolean {
+  p.skosy = p.skosy.filter((s) => s.sciana !== gdzie.sciana || s.strona !== gdzie.strona)
+  if (z) p.skosy.push({ ...gdzie, ...z })
+  if (skosyZaDlugie(p)) return false
+  przeliczWszystko(p)
   return wszystkoSieMiesci(p)
 }
 
@@ -179,7 +311,7 @@ export function przyciagnij(v: number, cele: number[], zasieg: number) {
 }
 
 export function celeX(p: Projekt, sciana: number, bez?: string) {
-  const c = [0, p.sciany[sciana]]
+  const c = [0, p.sciany[sciana], ...zalamania(p, sciana)]
   for (const o of przeszkody(p, sciana, bez)) c.push(o.x, o.x + o.w)
   return c
 }
@@ -187,7 +319,7 @@ export function celeX(p: Projekt, sciana: number, bez?: string) {
 /* ---------- z narysowanego prostokąta robi się szafka ---------- */
 
 export function celeY(p: Projekt, sciana: number, bez?: string) {
-  const c = [0, p.wysokosc]
+  const c = [0, wysokoscSciany(p, sciana)]
   for (const m of p.moduly) if (obszar(p, m, sciana) && m.id !== bez) c.push(m.y, m.y + m.h)
   for (const e of p.elementy) if (e.sciana === sciana && e.id !== bez) c.push(e.y, e.y + e.h)
   if (p.kategoria === 'kuchnia') c.push(820, 1440, 2160)
@@ -435,6 +567,17 @@ export function ostrzezenia(p: Projekt, m: Modul): { tekst: string }[] {
   const wynik: { tekst: string }[] = []
   if (m.w > 2800) wynik.push({ tekst: 'Arkusz płyty ma 2800 mm długości. Tak szeroką zabudowę lepiej zrobić z dwóch szafek obok siebie.' })
   if (m.h > 2800) wynik.push({ tekst: 'Arkusz płyty ma 2800 mm długości. Tak wysoką zabudowę lepiej zrobić z szafki i nadstawki.' })
+  const pr = profil(p, m)
+  if (pr) {
+    const tc = gruboscPodSkosem(pr, grubKorpusu(p, m))
+    for (const q of polozenia(p, m)) {
+      if (q.komora.typ === 'polki' || q.komora.typ === 'puste') continue
+      const dol = zakresGory(pr, q.x0, q.x1)[0] - tc
+      const wlasny = wlasnyFront(m, q.komora)
+      if (q.y1 > dol + 1 && (wlasny || dol - q.y0 < wyp(q.komora.typ).h[0])) wynik.push({ tekst: `„${wyp(q.komora.typ).nazwa}” wchodzi w skos. Wstaw tam półki, obniż to albo przesuń szafkę dalej od skosu.` })
+    }
+    if (m.sekcje.some((s) => s.front === 'klapa')) wynik.push({ tekst: 'Klapa otwierana do góry nie zadziała pod skosem. Wybierz zwykłe drzwi.' })
+  }
   for (const s of m.sekcje) for (const k of s.komory) {
     const b = sprawdz(p, m, s, k, k.typ)
     if (b) wynik.push({ tekst: b.tekst })
@@ -446,7 +589,7 @@ export function ostrzezenia(p: Projekt, m: Modul): { tekst: string }[] {
 
 export const minRamie = (d: number) => d + 200
 export const stronaRogu = (sciana: number, prawaKrawedz: boolean): Rog['strona'] | null =>
-  sciana === 0 ? (prawaKrawedz ? 'prawy' : 'lewy') : sciana === 1 ? (prawaKrawedz ? 'lewy' : null) : prawaKrawedz ? null : 'prawy'
+  sciana > 2 ? null : sciana === 0 ? (prawaKrawedz ? 'prawy' : 'lewy') : sciana === 1 ? (prawaKrawedz ? 'lewy' : null) : prawaKrawedz ? null : 'prawy'
 /** Rogi, które istnieją przy obecnym układzie ścian. */
 export const rogiProjektu = (p: Projekt): Rog['strona'][] => (p.uklad === 'prosta' ? [] : p.uklad === 'L' ? ['lewy'] : ['lewy', 'prawy'])
 
@@ -613,3 +756,31 @@ export function nowyElement(p: Projekt, sciana: number, typ: TypElementu): Eleme
   return { tekst: `Na tej ścianie nie ma wolnego miejsca na ${w.biernik}. Przesuń albo usuń szafki.` }
 }
 export const elementPasuje = (p: Projekt, e: ElementSciany) => !kolidujeElement(p, e)
+
+/* ---------- nowa wyspa ---------- */
+
+/** Stawia wyspę przed główną ścianą, w miarę możliwości z przejściem co najmniej 90 cm. */
+export function dodajWyspe(p: Projekt): Blad | null {
+  for (const min of [900, 600]) for (const dl of [1800, 1500, 1200, 900]) for (const obrot of [180, 90] as const) {
+    const szer = obrot === 180 ? dl : GLEBOKOSC_WYSPY
+    for (let z = 1500; z <= 3200; z += 50) for (const x of [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65]) {
+      const n = structuredClone(p)
+      n.sciany[WYSPA] = dl
+      n.wyspa = { x: Math.round((p.sciany[0] * x) / 10) * 10, z, obrot, nawis: p.kategoria === 'kuchnia' ? 250 : 0 }
+      if (n.wyspa.x - szer / 2 < 0 || n.wyspa.x + szer / 2 > p.sciany[0]) continue
+      const ile = dl > 900 ? 2 : 1
+      for (let i = 0; i < ile; i++) {
+        const m = szafkaZProstokata(n, WYSPA, { x: (dl / ile) * i, y: 0, w: dl / ile, h: p.kategoria === 'kuchnia' ? 820 : 900 })
+        m.d = 560; m.blat = true
+        const s = m.sekcje[0]
+        m.sekcje = [{ ...s, w: 900, front: 'para', komory: [i ? komora('polki', 600, 1) : komora('szuflady', 600, 3)] }]
+        przelicz(n, m)
+        n.moduly.push(m)
+      }
+      if (przejscie(n) < min) continue
+      Object.assign(p, n)
+      return null
+    }
+  }
+  return { tekst: 'W tym pomieszczeniu nie ma miejsca na wyspę z wygodnym przejściem. Poszerz ścianę główną albo zmień układ.' }
+}

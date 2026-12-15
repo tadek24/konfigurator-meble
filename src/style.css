@@ -210,6 +210,23 @@ button:disabled { cursor: default; opacity: .38; }
 .rog-wiersz { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
 .panel-tresc .rog-wiersz + .rog-wiersz { margin-top: 8px; }
 
+.skos + .skos { margin-top: 4px !important; }
+.skos .pola { margin: 4px 0 10px; }
+.rzut { display: block; width: 100%; max-height: 330px; stroke: var(--tekst); fill: none; }
+.rzut .podloga { fill: #f3f1ed; stroke: none; }
+.rzut .mur { fill: #8f989b; }
+.rzut .otwor { fill: #fff; }
+.rzut .dolna rect { fill: #fff; }
+.rzut .gorna rect { fill: none; stroke-dasharray: 34 22; stroke: #7b8589; }
+.rzut .wyspa rect { fill: var(--miarka); }
+.rzut .wyspa.ruchoma { cursor: move; touch-action: none; }
+.rzut .przod { fill: var(--tekst); stroke: none; }
+.rzut text { fill: var(--tekst); stroke: none; text-anchor: middle; font-size: 96px; font-weight: 700; }
+.rzut .wym path { stroke: var(--czerwien); stroke-width: 7; }
+.rzut .wym text { fill: var(--czerwien); }
+.kartka .rzut { max-height: 480px; }
+.kartka .rzut text { font-size: 84px; }
+
 /* dodatki */
 .cel { background: var(--szary); padding: 10px 12px; border-radius: 4px; font-size: 15px; }
 .dodatki { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 12px; }
@@ -222,8 +239,8 @@ button:disabled { cursor: default; opacity: .38; }
 
 /* komunikat */
 .komunikat-miejsce { position: fixed; z-index: 20; left: 0; right: 392px; bottom: 76px; display: grid; justify-items: center; pointer-events: none; padding: 0 12px; }
-.komunikat { pointer-events: auto; display: flex; align-items: center; gap: 16px; max-width: 560px; background: var(--tekst); color: #fff; padding: 12px 16px; border-radius: 4px; box-shadow: 0 8px 24px rgba(35, 40, 43, .28); }
-.komunikat button { flex: none; background: var(--miarka); color: var(--tekst); font-weight: 700; padding: 8px 12px; border-radius: 3px; }
+.komunikat { display: flex; align-items: center; gap: 16px; max-width: 560px; background: var(--tekst); color: #fff; padding: 12px 16px; border-radius: 4px; box-shadow: 0 8px 24px rgba(35, 40, 43, .28); }
+.komunikat button { pointer-events: auto; flex: none; background: var(--miarka); color: var(--tekst); font-weight: 700; padding: 8px 12px; border-radius: 3px; }
 
 /* ---------- podsumowanie ---------- */
 .podsum { min-height: 100dvh; background: var(--sciana); padding-bottom: 60px; }
@@ -251,6 +268,25 @@ td { padding: 7px 12px 7px 0; border-top: 1px solid var(--linia); vertical-align
 .okucia { columns: 2; column-gap: 40px; font-size: 15px; }
 .okucia li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--linia); break-inside: avoid; }
 .okucia b { white-space: nowrap; }
+.rozkroj h3 { font-size: 17px; font-weight: 700; margin: 22px 0 10px; }
+.rozkroj h3 small { font-size: 15px; font-weight: 400; color: var(--tekst2); margin-left: 10px; }
+.rozkroj .uwaga { margin-bottom: 10px; }
+.arkusze { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+.arkusze figure { margin: 0; }
+.arkusze figcaption { font-size: 14px; color: var(--tekst2); margin-top: 5px; }
+.arkusze svg { display: block; width: 100%; stroke: var(--tekst); }
+.arkusze .arkusz { fill: #d5dadb; }
+.arkusze .formatka { fill: #fff; }
+.arkusze text { stroke: none; fill: var(--tekst); text-anchor: middle; font-weight: 600; font-family: "Sofia Sans Semi Condensed Variable", sans-serif; }
+.okno { border: 0; border-radius: 6px; padding: 0; width: min(520px, calc(100vw - 24px)); color: inherit; box-shadow: 0 18px 60px rgba(35, 40, 43, .35); }
+.okno::backdrop { background: rgba(35, 40, 43, .5); }
+.okno-tresc { padding: 26px; display: grid; gap: 16px; }
+.okno h2 { font-size: 26px; font-weight: 800; letter-spacing: -.015em; line-height: 1.15; }
+.okno label { display: grid; gap: 5px; font-size: 15px; color: var(--tekst2); }
+.okno input, .okno textarea { width: 100%; min-height: 44px; border: 1px solid var(--linia); border-radius: 4px; padding: 10px 12px; font-size: 16px; color: var(--tekst); resize: vertical; }
+.okno input:focus, .okno textarea:focus { outline: 0; border-color: var(--tekst); box-shadow: 0 0 0 1px var(--tekst); }
+.okno-para { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.okno .ukryte { position: absolute; left: -9999px; width: 1px; height: 1px; min-height: 0; padding: 0; }
 .uwagi textarea { width: 100%; border: 1px solid var(--linia); border-radius: 4px; padding: 12px; resize: vertical; }
 .uwagi textarea::placeholder { color: #6b767a; }
 .elewacja { display: block; width: 100%; max-height: 620px; fill: none; stroke: var(--tekst); }
@@ -266,6 +302,9 @@ td { padding: 7px 12px 7px 0; border-top: 1px solid var(--linia); vertical-align
 .elewacja text { stroke: none; fill: var(--tekst); text-anchor: middle; font-size: 62px; font-weight: 500; font-family: "Sofia Sans Semi Condensed Variable", sans-serif; }
 .elewacja .numer { fill: var(--miarka); stroke: none; }
 .elewacja .numer-t { font-weight: 800; font-size: 80px; }
+
+@media (max-width: 1420px) { .narzedzia { left: 12px; transform: none; } }
+@media (max-width: 1240px) { .narzedzia > button:not([aria-pressed=true]) { font-size: 0; gap: 0; padding: 0 10px; } }
 
 /* ---------- telefon i tablet ---------- */
 @media (max-width: 860px) {
@@ -294,6 +333,7 @@ td { padding: 7px 12px 7px 0; border-top: 1px solid var(--linia); vertical-align
   .podpowiedz p + p { display: none; }
   .zdjecia { grid-template-columns: 1fr; }
   .okucia { columns: 1; }
+  .okno-para { grid-template-columns: 1fr; }
   .kartka { margin-top: 0; }
 }
 @media (max-width: 420px) { .narzedzia > button:not([aria-pressed=true]) { font-size: 0; gap: 0; padding: 0 8px; } .menu-elementow > button { padding: 0 8px; } .menu-elementow > button span { display: none; } }
@@ -307,10 +347,31 @@ td { padding: 7px 12px 7px 0; border-top: 1px solid var(--linia); vertical-align
   .kartka { margin: 0; padding: 0; max-width: none; }
   .kartka h2 { margin-top: 26px; break-after: avoid; }
   .kartka, .probka, .elewacja { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  tr, .uzyte li, .elewacja { break-inside: avoid; }
+  tr, .uzyte li, .elewacja, .rzut, .arkusze figure { break-inside: avoid; }
+  .rozkroj h3 { break-after: avoid; }
+  .arkusze { grid-template-columns: 1fr 1fr; }
   table, .okucia { font-size: 11px; }
   td { padding: 4px 8px 4px 0; }
   .elewacja { max-height: 120mm; }
-  .uwagi textarea { border: 0; padding: 0; }
+  .rozkroj h3 { font-size: 17px; font-weight: 700; margin: 22px 0 10px; }
+.rozkroj h3 small { font-size: 15px; font-weight: 400; color: var(--tekst2); margin-left: 10px; }
+.rozkroj .uwaga { margin-bottom: 10px; }
+.arkusze { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+.arkusze figure { margin: 0; }
+.arkusze figcaption { font-size: 14px; color: var(--tekst2); margin-top: 5px; }
+.arkusze svg { display: block; width: 100%; stroke: var(--tekst); }
+.arkusze .arkusz { fill: #d5dadb; }
+.arkusze .formatka { fill: #fff; }
+.arkusze text { stroke: none; fill: var(--tekst); text-anchor: middle; font-weight: 600; font-family: "Sofia Sans Semi Condensed Variable", sans-serif; }
+.okno { border: 0; border-radius: 6px; padding: 0; width: min(520px, calc(100vw - 24px)); color: inherit; box-shadow: 0 18px 60px rgba(35, 40, 43, .35); }
+.okno::backdrop { background: rgba(35, 40, 43, .5); }
+.okno-tresc { padding: 26px; display: grid; gap: 16px; }
+.okno h2 { font-size: 26px; font-weight: 800; letter-spacing: -.015em; line-height: 1.15; }
+.okno label { display: grid; gap: 5px; font-size: 15px; color: var(--tekst2); }
+.okno input, .okno textarea { width: 100%; min-height: 44px; border: 1px solid var(--linia); border-radius: 4px; padding: 10px 12px; font-size: 16px; color: var(--tekst); resize: vertical; }
+.okno input:focus, .okno textarea:focus { outline: 0; border-color: var(--tekst); box-shadow: 0 0 0 1px var(--tekst); }
+.okno-para { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.okno .ukryte { position: absolute; left: -9999px; width: 1px; height: 1px; min-height: 0; padding: 0; }
+.uwagi textarea { border: 0; padding: 0; }
   .uwagi textarea::placeholder { color: transparent; }
 }

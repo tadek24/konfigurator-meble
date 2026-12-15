@@ -8,7 +8,7 @@ import { wczytaj, zacznij, zapisany } from '../store'
 
 // który gotowy układ stoi na wystawie i ile ma metrów szerokości
 const WYSTAWA: Record<KategoriaId, [number, number, number]> = {
-  kuchnia: [2, 2.4, 2.16], szafa: [0, 2.4, 2.4], lazienka: [0, 1.55, 1.95], salon: [1, 2.5, 2.0], przedpokoj: [0, 1.9, 2.16],
+  kuchnia: [4, 2.4, 2.16], szafa: [0, 2.4, 2.4], lazienka: [0, 1.55, 1.95], salon: [1, 2.5, 2.0], przedpokoj: [0, 1.9, 2.16],
 }
 
 export function Start() {

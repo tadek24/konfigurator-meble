@@ -10,13 +10,29 @@ npm run dev      # podgląd na http://localhost:5173
 npm run build    # wersja produkcyjna w folderze dist
 ```
 
-**Vercel:** Add New → Project → wybierz to repozytorium → Deploy. Vercel sam rozpozna Vite, niczego nie trzeba ustawiać. Aplikacja działa w całości w przeglądarce, nie ma serwera ani bazy danych.
+**Vercel:** Add New → Project → wybierz to repozytorium → Deploy. Vercel sam rozpozna Vite, niczego nie trzeba ustawiać. Projekty zapisują się w przeglądarce klienta, nie ma bazy danych.
+
+## Wysyłka zapytań do stolarza
+
+Przycisk „Wyślij do stolarza” korzysta z funkcji `api/zapytanie.ts`, która działa na Vercelu i wysyła maile przez [Resend](https://resend.com). Żeby ją włączyć:
+
+1. Załóż konto w Resend i utwórz klucz API.
+2. W Vercelu wejdź w Settings → Environment Variables i dodaj:
+   - `RESEND_API_KEY`: klucz z Resend
+   - `EMAIL_STOLARZA`: adres, na który mają przychodzić zapytania
+   - `EMAIL_NADAWCA` (opcjonalnie): np. `Konfigurator <zapytania@twojadomena.pl>`
+3. Zrób ponowne wdrożenie (Deployments → Redeploy).
+
+Bez własnej domeny Resend dostarcza maile tylko na adres, na który założono konto. Wtedy załóż je na adres stolarza. Z własną domeną zweryfikuj ją w Resend i ustaw `EMAIL_NADAWCA`.
+
+Stolarz dostaje kontakt do klienta, uwagi, opis szafek, link do projektu, zdjęcie i listę formatek. Dopóki zmienne nie są ustawione, formularz informuje klienta, że wysyłka nie jest włączona. Formularz zbiera dane osobowe, więc na stronie powinna być też informacja o ich przetwarzaniu.
 
 ## Co zmienić pod siebie
 
 | Co | Gdzie |
 | --- | --- |
-| Nazwa warsztatu, e-mail, telefon | `src/firma.ts`. Po wpisaniu e-maila w podsumowaniu pojawi się przycisk „Wyślij do stolarza”. |
+| Nazwa warsztatu i telefon | `src/firma.ts` |
+| Adres, na który przychodzą zapytania | zmienna `EMAIL_STOLARZA` w Vercelu, opis niżej |
 | Lista płyt | `src/data/plyty.txt`, jedna płyta w wierszu |
 | Akcesoria i ich limity wymiarów | `src/model/katalog.ts` |
 | Grupy kolorów płyt | `GRUPY` i `grupaKoloru` w `src/model/dekory.ts` |
@@ -42,4 +58,7 @@ Przed pierwszym zamówieniem sprawdź je ze swoją praktyką, wszystkie są w `s
 - blat 38 mm, wysunięty 40 mm przed korpus
 - szafka narożna: wieńce i półki z jednego kawałka z wyciętym narożem lub ściętym skosem, dwa kawałki pleców, front łamany albo ukośny
 - ramię narożnej co najmniej o 200 mm dłuższe niż głębokość korpusu, domyślnie 900 × 900 mm w dolnych szafkach i 600 × 600 mm w górnych
+- pod skosem wieniec, fronty i plecy są docinane, 15 mm luzu od skosu; blat, narożna i drzwi przesuwne pod skos nie wchodzą
+- wyspa ma z tyłu panel z płyty frontowej, blat może być wysunięty na hokery
+- rozkrój: cięcie 4 mm, obcięty brzeg 10 mm, arkusze 2800 × 2070 mm (Mirror 2800 × 2050, Acrylic i Metal 2800 × 1300)
 - zmywarka bez korpusu, między sąsiednimi szafkami
