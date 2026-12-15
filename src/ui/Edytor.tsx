@@ -4,6 +4,7 @@ import { KATEGORIE } from '../model/katalog'
 import { nazwySciany, scianyProjektu } from '../model/uklad'
 import { Scena } from '../scena/Scena'
 import { cofnij, ponow, powiedz, useStan, ustaw, zmien, type Narzedzie, type Zakladka } from '../store'
+import { MenuElementow, Uwagi } from './Menu'
 import { Panel } from './Panel'
 
 export const scena: { akt: Scena | null } = { akt: null }
@@ -78,15 +79,15 @@ export function Edytor({ ukryty }: { ukryty: boolean }) {
             </div>
           )}
           <button className="wymiar-sciany" title="Zmień wymiary ściany, dodaj okno lub drzwi" onClick={() => ustaw({ zakladka: 'uklad', modul: null, element: null, komora: null })}>Ściana {p.sciany[rysunek ? s.sciana : 0] / 10} × {p.wysokosc / 10} cm</button>
+          {!pusto && <Uwagi p={p} />}
           {!pusto && <button className="otworz" aria-pressed={s.otwarte} onClick={() => ustaw({ otwarte: !s.otwarte })}>{rysunek ? (s.otwarte ? 'Pokaż fronty' : 'Ukryj fronty') : s.otwarte ? 'Zamknij szafki' : 'Otwórz szafki'}</button>}
         </div>
-        {rysunek && (
-          <div className="narzedzia" role="group" aria-label="Narzędzia rysowania">
-            {NARZEDZIA.map((n) => (
+        <div className="narzedzia" role="group" aria-label="Narzędzia rysowania">
+            {rysunek && NARZEDZIA.map((n) => (
               <button key={n.id} aria-pressed={s.narzedzie === n.id} title={n.opis} disabled={pusto && (n.id === 'pion' || n.id === 'poziom')} onClick={() => wybierz(n.id)}><Ik d={n.ikona} />{n.nazwa}</button>
             ))}
-          </div>
-        )}
+            <MenuElementow />
+        </div>
         <div className="lupa">
           <button className="ikona" aria-label="Przybliż" onClick={() => scena.akt?.zbliz(0.8)}><Ik d="M10 4v12M4 10h12" /></button>
           <button className="ikona" aria-label="Oddal" onClick={() => scena.akt?.zbliz(1.25)}><Ik d="M4 10h12" /></button>

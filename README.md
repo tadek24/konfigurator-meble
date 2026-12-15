@@ -20,6 +20,7 @@ npm run build    # wersja produkcyjna w folderze dist
 | Lista płyt | `src/data/plyty.txt`, jedna płyta w wierszu |
 | Akcesoria i ich limity wymiarów | `src/model/katalog.ts` |
 | Grupy kolorów płyt | `GRUPY` i `grupaKoloru` w `src/model/dekory.ts` |
+| Reguły przycisku „Uwagi” | `src/model/kontrola.ts` |
 | Gotowe układy i domyślne płyty | `src/model/szablony.ts` |
 | Budowa korpusów, formatki, okucia | `src/model/czesci.ts` |
 | Kolory i wygląd strony | `src/style.css` |

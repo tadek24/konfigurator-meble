@@ -48,11 +48,12 @@ export const SZABLONY: Record<KategoriaId, Szablon[]> = {
         slupek(p, 600, [s(564, [k('szuflady', 500, 2), k('piekarnik', 595), k('mikrofala', 380), k('polki', 400, 1)], { front: 'prawe' })])
         dolna(p, 0, 1200, 300, [s(264, [k('cargo', 600, 2)])])
         dolna(p, 0, 1500, 900, [s(864, [k('szuflady', 600, 3, { niska: true, wklad: true })], { naWierzchu: 'plyta' })])
-        dolna(p, 0, 2400, 600, [s(564, [k('sortownik', 600, 2)], { naWierzchu: 'zlew' })])
-        dolna(p, 0, 3000, 600, [s(564, [k('zmywarka', 600)])])
-        gorna(p, 0, 1200, 900, [s(864, [k('okap', 160), k('polki', 500, 1)], { front: 'para' })])
-        gorna(p, 0, 2100, 900, [s(864, [k('ociekarka', 600)], { front: 'para' })])
-        gorna(p, 0, 3000, 600, [s(564, [k('polki', 600, 2)], { front: 'brak' })])
+        dolna(p, 0, 2400, 600, [s(564, [k('zmywarka', 600)])])
+        dolna(p, 0, 3000, 600, [s(564, [k('sortownik', 600, 2)], { naWierzchu: 'zlew' })])
+        gorna(p, 0, 1200, 300, [s(264, [k('polki', 600, 2)], { front: 'lewe' })])
+        gorna(p, 0, 1500, 900, [s(864, [k('okap', 160), k('polki', 500, 1)], { front: 'para' })])
+        gorna(p, 0, 2400, 300, [s(264, [k('polki', 600, 2)], { front: 'brak' })])
+        gorna(p, 0, 2700, 900, [s(864, [k('ociekarka', 600)], { front: 'para' })])
       },
     },
     {
@@ -95,14 +96,15 @@ export const SZABLONY: Record<KategoriaId, Szablon[]> = {
     {
       nazwa: 'Mała, 2,4 m', opis: 'Zlew, płyta i zmywarka 45 cm', f: (p) => {
         p.sciany = [2400, 2600, 2600]
-        dolna(p, 0, 0, 450, [s(414, [k('szuflady', 600, 3, { niska: true, wklad: true })])])
-        dolna(p, 0, 450, 600, [s(564, [k('piekarnik', 595)], { naWierzchu: 'plyta' })])
-        dolna(p, 0, 1050, 300, [s(264, [k('cargo', 600, 2)])])
+        dolna(p, 0, 0, 300, [s(264, [k('cargo', 600, 2)])])
+        dolna(p, 0, 300, 600, [s(564, [k('piekarnik', 595)], { naWierzchu: 'plyta' })])
+        dolna(p, 0, 900, 450, [s(414, [k('szuflady', 600, 3, { niska: true, wklad: true })])])
         dolna(p, 0, 1350, 600, [s(564, [k('sortownik', 600, 2)], { naWierzchu: 'zlew' })])
         dolna(p, 0, 1950, 450, [s(414, [k('zmywarka', 600)])])
-        gorna(p, 0, 0, 450, [s(414, [k('polki', 600, 2)])])
-        gorna(p, 0, 450, 600, [s(564, [k('okap', 160), k('polki', 500, 1)], { front: 'prawe' })])
-        gorna(p, 0, 1050, 900, [s(864, [k('ociekarka', 600)], { front: 'para' })])
+        gorna(p, 0, 0, 300, [s(264, [k('polki', 600, 2)])])
+        gorna(p, 0, 300, 600, [s(564, [k('okap', 160), k('polki', 500, 1)], { front: 'prawe' })])
+        gorna(p, 0, 900, 450, [s(414, [k('polki', 600, 2)])])
+        gorna(p, 0, 1350, 600, [s(564, [k('ociekarka', 600)], { front: 'prawe' })])
         gorna(p, 0, 1950, 450, [s(414, [k('polki', 600, 2)], { front: 'prawe' })])
       },
     },

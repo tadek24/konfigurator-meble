@@ -4,11 +4,12 @@ import { ELEMENTY, KOLORY_OKUC, KOLORY_SCIAN, NA_WIERZCHU, UCHWYTY, WYPOSAZENIE,
 import { SZABLONY, zSzablonu, nowyProjekt } from '../model/szablony'
 import type { ElementSciany, Komora, Modul, Projekt, Rola, Sekcja, TypFrontu, TypNaWierzchu, TypWnetrza, Uklad, Wykonczenie } from '../model/typy'
 import {
-  BLAT, NAZWY_WARIANTU, dodajNarozna, dosunRogi, elementPasuje, granice, kolidujeModul, komora, minRamie, nowyElement, rogSzafki, rogiProjektu, szafkaZProstokata, wariantyRogu, wszystkoSieMiesci, zamienNaNarozna, zmienSciane, nazwySciany, nowyId, ostrzezenia, plytaModulu, podzielKomore, podzielSekcje, przelicz, scianyProjektu, sekcja, sprawdz,
+  BLAT, NAZWY_WARIANTU, dodajNarozna, dosunRogi, elementPasuje, granice, kolidujeModul, komora, minRamie, rogSzafki, rogiProjektu, szafkaZProstokata, wariantyRogu, wszystkoSieMiesci, zamienNaNarozna, zmienSciane, nazwySciany, nowyId, ostrzezenia, plytaModulu, podzielKomore, podzielSekcje, przelicz, scianyProjektu, sekcja, sprawdz,
   sprawdzWierzch, wlasnyFront, wolneMiejsce, wstaw, type Blad,
 } from '../model/uklad'
 import { miniatura, obrazAkcesorium } from '../scena/miniatury'
 import { powiedz, useStan, ustaw, zmien, zmienModul } from '../store'
+import { wstawElement } from './Menu'
 import { Schemat } from './Schemat'
 import { Licznik, Pole, Probka, Przelacznik, Wybor } from './wspolne'
 
@@ -78,12 +79,6 @@ function UkladPomieszczenia({ p }: { p: Projekt }) {
     const znika = p.moduly.some((m) => !zostaje(m.sciana) || !naRogu(m)) || p.elementy.some((e) => !zostaje(e.sciana))
     zmien((q) => { q.uklad = u; q.moduly = q.moduly.filter((m) => zostaje(m.sciana) && naRogu(m)); q.elementy = q.elementy.filter((e) => zostaje(e.sciana)) }, false, { sciana: 0, modul: null, element: null, komora: null })
     if (znika) powiedz('To, co stało przy usuniętej ścianie i w jej rogu, zniknęło razem z nią. Możesz to cofnąć.')
-  }
-  const wstawElement = (typ: ElementSciany['typ']) => {
-    let blad = '', id = ''
-    zmien((q) => { const e = nowyElement(q, sciana, typ); if ('tekst' in e) { blad = e.tekst; return false } id = e.id; q.elementy.push(e) })
-    if (blad) powiedz(blad)
-    else ustaw({ element: id, modul: null, komora: null, widok: 'rysunek', narzedzie: 'szafka' })
   }
   const wstawRog = (strona: 'lewy' | 'prawy', w: ReturnType<typeof wariantyRogu>[number]) => {
     let wynik: ReturnType<typeof dodajNarozna> | undefined
