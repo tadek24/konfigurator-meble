@@ -88,6 +88,7 @@ export function Edytor({ ukryty }: { ukryty: boolean }) {
             ))}
             <MenuElementow />
         </div>
+        {!rysunek && !pusto && <p className="podpis-3d">Przytrzymaj szafkę, żeby ją przesunąć</p>}
         <div className="lupa">
           <button className="ikona" aria-label="Przybliż" onClick={() => scena.akt?.zbliz(0.8)}><Ik d="M10 4v12M4 10h12" /></button>
           <button className="ikona" aria-label="Oddal" onClick={() => scena.akt?.zbliz(1.25)}><Ik d="M4 10h12" /></button>

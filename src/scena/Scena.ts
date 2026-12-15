@@ -3,14 +3,14 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { blaty } from '../model/czesci'
 import type { ElementSciany, Modul, Projekt } from '../model/typy'
 import {
-  celeX, celeY, dodajNarozna, dosunRogi, granice, grubKorpusu, koliduje, kolidujeModul, narysowane, obszar, polozenia, rogiProjektu, stronaRogu, zmienSciane, przeszkody, przelicz, przyciagnij, WYSOKOSC, WYSPA, profil, rzutWyspy, scianyPokoju, sufit, wysokoscSciany, zalamania, szafkaNarozna, wariantyRogu, tnijPion, tnijPoziom,
+  celeX, celeY, dodajNarozna, dosunRogi, granice, grubKorpusu, koliduje, kolidujeModul, elementPasuje, najblizszeWolne, narysowane, opisDopasowania, pelnaGlebokosc, skosZDopasowaniem, wyspaPasuje, obszar, polozenia, rogiProjektu, stronaRogu, zmienSciane, przeszkody, przelicz, przyciagnij, WYSOKOSC, WYSPA, profil, rzutWyspy, scianyPokoju, sufit, wysokoscSciany, zalamania, wneki, szafkaNarozna, wariantyRogu, tnijPion, tnijPoziom,
   type Prost, type WariantRogu,
 } from '../model/uklad'
 import { pobierz, powiedz, punktHistorii, subskrybuj, ustaw, zmien, type Stan } from '../store'
 import { bryla, otworz, siatkaBlatu, ustawDuchy, ustawSciane, zwolnij, type Bryla } from './budowa'
 import { poZdjeciu } from './materialy'
 import { scianaZOtworami, siatkaElementu, wyciagnij } from './element'
-import { rysujNakladke, type Nakladka } from './nakladka'
+import { koncowkiSkosu, rysujNakladke, skosyDoEdycji, type Nakladka } from './nakladka'
 
 const MM = 0.001
 interface Kamera { x: number; y: number; z: number; az: number; el: number; fov: number; /** widoczna wysokość w metrach */ zakres: number }
@@ -19,10 +19,18 @@ type Uchwyt = 'l' | 'p' | 'g' | 'd'
 type Akcja =
   | { typ: 'orbita' | 'przesun'; x: number; y: number; ruszone: boolean; klik: boolean }
   | { typ: 'rysuj'; x0: number; y0: number; r: Prost | null }
-  | { typ: 'przenies'; id: string; dx: number; dy: number; przed: Projekt; ruszone: boolean; x: number; y: number }
+  /** pz = odległość chwyconego punktu od ściany, potrzebna w 3D */
+  | { typ: 'przenies'; id: string; dx: number; dy: number; przed: Projekt; ruszone: boolean; x: number; y: number; pz: number }
+  | { typ: 'wyspa'; dx: number; dz: number; wys: number; przed: Projekt; ruszone: boolean }
+  | { typ: 'skos'; nr: number; co: 'h' | 'w'; przed: Projekt; ruszone: boolean; odmowa: boolean; opis: string }
   | { typ: 'rozmiar'; id: string; u: Uchwyt; przed: Projekt; ruszone: boolean }
   | { typ: 'sciana'; i: number; przed: Projekt; ruszone: boolean; odmowa: boolean }
   | { typ: 'szczypta'; d: number; x: number; y: number }
+
+const powiedzSkos = (a: { odmowa: boolean; opis: string }) => {
+  if (a.odmowa) powiedz('Dalej się nie da, bo coś nie zmieści się pod skosem. Odsuń szafkę narożną, okno albo drzwi.')
+  else if (a.opis) powiedz(a.opis)
+}
 
 export class Scena {
   private renderer: THREE.WebGLRenderer
@@ -39,6 +47,9 @@ export class Scena {
   private pokoj = new THREE.Group()
   private bryly = new Map<string, { klucz: string; b: Bryla; o: number }>()
   private blaty: { mesh: THREE.Mesh; moduly: string[] }[] = []
+  private zegarChwytu = 0
+  /** szafka albo element podniesiony w 3D, do podświetlenia */
+  private podniesione = false
   private podglad: { r: Prost; strona: 'lewy' | 'prawy'; wariant: WariantRogu } | null = null
   private kluczPokoju = ''
   private matSkosu = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.4, depthWrite: false })
@@ -87,6 +98,7 @@ export class Scena {
 
   zniszcz() {
     cancelAnimationFrame(this.raf)
+    clearTimeout(this.zegarChwytu)
     this.odpisz(); this.obs.disconnect()
     window.removeEventListener('keydown', this.klawisz)
     this.bryly.forEach((q) => zwolnij(q.b.grupa))
@@ -123,7 +135,7 @@ export class Scena {
     for (const m of p.moduly) {
       zywe.add(m.id)
       const { x, sciana, ...reszta } = m
-      const klucz = JSON.stringify([reszta, profil(p, m), p.plyty, p.uslojenie, p.uchwyt, p.okucia, p.kategoria])
+      const klucz = JSON.stringify([reszta, profil(p, m), wneki(p, m), p.plyty, p.uslojenie, p.uchwyt, p.okucia, p.kategoria])
       let q = this.bryly.get(m.id)
       if (!q || q.klucz !== klucz) {
         const o = q?.o ?? 0
@@ -320,7 +332,7 @@ export class Scena {
     const spokojnie = Math.abs(this.k.fov - this.cel.fov) < 0.6 && Math.abs(this.k.az - this.cel.az) < 0.02
     rysujNakladke(this.ctx, {
       w: this.w, h: this.h, stan: s, rzut: this.rzut, widoczna: s.widok === '3d' || spokojnie,
-      rysowany: this.akcja?.typ === 'rysuj' ? this.akcja.r : this.podglad?.r ?? null, ciagnieSciane: this.akcja?.typ === 'sciana' ? this.akcja.i : null,
+      rysowany: this.akcja?.typ === 'rysuj' ? this.akcja.r : this.podglad?.r ?? null, podniesione: this.podniesione, ciagnieSkos: this.akcja?.typ === 'skos' ? this.akcja : null, ciagnieSciane: this.akcja?.typ === 'sciana' ? this.akcja.i : null,
       kursor: s.widok === 'rysunek' ? this.kursor : null, ciecie: this.ciecie, otwarcie: s.modul ? this.bryly.get(s.modul)?.o ?? 0 : 0,
     })
   }
@@ -334,10 +346,10 @@ export class Scena {
     return rc
   }
   /** Punkt na płaszczyźnie ściany, w mm. */
-  private naScianie(e: { clientX: number; clientY: number }, sciana = pobierz().sciana) {
+  private naScianie(e: { clientX: number; clientY: number }, sciana = pobierz().sciana, odSciany = 0) {
     const g = this.sciany[sciana]
     const n = new THREE.Vector3(0, 0, 1).applyEuler(g.rotation)
-    const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, g.position)
+    const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, g.position.clone().addScaledVector(n, odSciany * MM))
     const v = this.promien(e).ray.intersectPlane(pl, new THREE.Vector3())
     if (!v) return null
     g.worldToLocal(v)
@@ -397,6 +409,46 @@ export class Scena {
     return null
   }
 
+  /** Koło na końcu skosu: 'h' zmienia wysokość przy ścianie, 'w' długość. */
+  private uchwytSkosu(e: PointerEvent): { nr: number; co: 'h' | 'w' } | null {
+    const s = pobierz(), p = s.projekt!
+    if (!skosyDoEdycji(s)) return null
+    const b = this.el.getBoundingClientRect(), tol = e.pointerType === 'touch' ? 26 : 15
+    for (const [nr, k] of p.skosy.entries()) {
+      if (s.widok === 'rysunek' && k.sciana !== s.sciana) continue
+      const u = koncowkiSkosu(p, k)
+      for (const co of ['h', 'w'] as const) {
+        const [x, y] = this.rzut(k.sciana, ...u[co])
+        if (Math.hypot(e.clientX - b.left - x, e.clientY - b.top - y) < tol) return { nr, co }
+      }
+    }
+    return null
+  }
+
+  /** Co w 3D leży pod kursorem i da się przesunąć. */
+  private doChwycenia = (e: PointerEvent): string | null => this.trafiony(e)?.m.id ?? this.trafionyElement(e)?.id ?? null
+
+  /** Zaczyna przesuwanie w 3D od punktu, w którym kursor dotknął bryły. */
+  private chwyc(e: PointerEvent, id: string) {
+    const s = pobierz(), p = s.projekt!
+    const m = p.moduly.find((q) => q.id === id), el = p.elementy.find((q) => q.id === id)
+    const o = m ?? el
+    if (!o) return
+    const cele = m ? [...this.bryly.values()].map((q) => q.b.grupa) : this.pokoj.children.filter((g) => g.visible)
+    const pkt = this.promien(e).intersectObjects(cele, true)[0]?.point
+    if (!pkt) return
+    if (m) ustaw({ modul: m.id, element: null, komora: s.modul === m.id ? s.komora : null, sciana: m.sciana })
+    else ustaw({ element: id, modul: null, komora: null, sciana: o.sciana, zakladka: 'uklad' })
+    if (m?.sciana === WYSPA) this.akcja = { typ: 'wyspa', dx: pkt.x / MM - p.wyspa!.x, dz: pkt.z / MM - p.wyspa!.z, wys: pkt.y, przed: p, ruszone: false }
+    else {
+      const l = this.sciany[o.sciana].worldToLocal(pkt.clone())
+      this.akcja = { typ: 'przenies', id, dx: l.x / MM - o.x, dy: l.y / MM - o.y, przed: p, ruszone: false, x: e.clientX, y: e.clientY, pz: l.z / MM }
+    }
+    this.podniesione = true
+    this.el.style.cursor = 'move'
+    this.odswiez()
+  }
+
   private komoraW(m: Modul, x: number, y: number) {
     const ks = polozenia(pobierz().projekt!, m)
     return ks.find((q) => x >= q.fx0 && x <= q.fx1 && y >= q.fy0 && y <= q.fy1) ?? ks.find((q) => x >= q.fx0 && x <= q.fx1) ?? ks[0]
@@ -430,7 +482,7 @@ export class Scena {
     el.addEventListener('pointerdown', (e) => this.dol(e))
     el.addEventListener('pointermove', (e) => this.ruch(e))
     el.addEventListener('pointerup', (e) => this.gora(e))
-    el.addEventListener('pointercancel', (e) => { this.wskazniki.delete(e.pointerId); this.akcja = null; this.odswiez() })
+    el.addEventListener('pointercancel', (e) => { this.wskazniki.delete(e.pointerId); clearTimeout(this.zegarChwytu); this.podniesione = false; const a = this.akcja; if (a && 'przed' in a && a.ruszone) punktHistorii(a.przed); this.akcja = null; this.odswiez() })
     el.addEventListener('pointerleave', () => { this.kursor = null; this.ciecie = null; this.podglad = null; this.odswiez() })
     window.addEventListener('keydown', this.klawisz)
   }
@@ -447,26 +499,39 @@ export class Scena {
       return
     }
     if (e.button !== 0) { this.akcja = { typ: 'przesun', x: e.clientX, y: e.clientY, ruszone: false, klik: false }; return }
-    if (s.widok === '3d') { this.akcja = { typ: 'orbita', x: e.clientX, y: e.clientY, ruszone: false, klik: true }; this.el.style.cursor = 'grabbing'; return }
+    const sk = this.uchwytSkosu(e)
+    if (sk) { this.akcja = { typ: 'skos', ...sk, przed: p, ruszone: false, odmowa: false, opis: '' }; this.odswiez(); return }
+    if (s.widok === '3d') {
+      const akcja: Akcja = { typ: 'orbita', x: e.clientX, y: e.clientY, ruszone: false, klik: true }
+      this.akcja = akcja
+      this.el.style.cursor = 'grabbing'
+      // przytrzymanie podnosi szafkę, szybki ruch obraca widok
+      const c = this.doChwycenia(e)
+      clearTimeout(this.zegarChwytu)
+      if (c) this.zegarChwytu = window.setTimeout(() => { if (this.akcja === akcja && !akcja.ruszone) this.chwyc(e, c) }, 260)
+      return
+    }
     if (s.narzedzie === 'rog') { this.planujRog(e); this.wstawRog(); return }
     if (s.narzedzie !== 'szafka') { this.planujCiecie(e); this.tnij(); return }
     const sc = this.uchwytSciany(e)
     if (sc !== null) { this.akcja = { typ: 'sciana', i: sc, przed: p, ruszone: false, odmowa: false }; return }
     const u = this.uchwytPod(e)
     if (u) { this.akcja = { typ: 'rozmiar', ...u, przed: p, ruszone: false }; return }
-    const t = this.trafiony(e)
     const q = this.naScianie(e)
     if (!q) return
+    // zaznaczony komin da się chwycić także wtedy, gdy jest schowany za szafką
+    const schowany = p.elementy.find((a) => a.id === s.element && a.sciana === s.sciana && q.x >= a.x && q.x <= a.x + a.w && q.y >= a.y && q.y <= a.y + a.h)
+    const t = schowany ? null : this.trafiony(e)
     if (t) {
       const k = this.komoraW(t.m, t.x, t.y)
       ustaw({ modul: t.m.id, element: null, komora: k.komora.id })
-      this.akcja = { typ: 'przenies', id: t.m.id, dx: q.x - t.m.x, dy: q.y - t.m.y, przed: p, ruszone: false, x: e.clientX, y: e.clientY }
+      this.akcja = { typ: 'przenies', id: t.m.id, dx: q.x - t.m.x, dy: q.y - t.m.y, przed: p, ruszone: false, x: e.clientX, y: e.clientY, pz: 0 }
       return
     }
-    const el = this.trafionyElement(e)
+    const el = schowany ?? this.trafionyElement(e)
     if (el) {
       ustaw({ element: el.id, modul: null, komora: null, zakladka: 'uklad' })
-      this.akcja = { typ: 'przenies', id: el.id, dx: q.x - el.x, dy: q.y - el.y, przed: p, ruszone: false, x: e.clientX, y: e.clientY }
+      this.akcja = { typ: 'przenies', id: el.id, dx: q.x - el.x, dy: q.y - el.y, przed: p, ruszone: false, x: e.clientX, y: e.clientY, pz: 0 }
       return
     }
     if (s.modul || s.element) ustaw({ modul: null, element: null, komora: null })
@@ -488,11 +553,11 @@ export class Scena {
         if (s.narzedzie === 'rog') this.planujRog(e)
         else if (s.narzedzie !== 'szafka') this.planujCiecie(e)
         else {
-          const u = this.uchwytPod(e), sc = this.uchwytSciany(e)
-          this.el.style.cursor = sc !== null ? (sc === WYSOKOSC ? 'ns-resize' : 'ew-resize') : u ? (u.u === 'l' || u.u === 'p' ? 'ew-resize' : 'ns-resize') : this.trafiony(e) || this.trafionyElement(e) ? 'move' : 'crosshair'
+          const u = this.uchwytPod(e), sc = this.uchwytSciany(e), sk = this.uchwytSkosu(e)
+          this.el.style.cursor = sk ? (sk.co === 'h' ? 'ns-resize' : 'ew-resize') : sc !== null ? (sc === WYSOKOSC ? 'ns-resize' : 'ew-resize') : u ? (u.u === 'l' || u.u === 'p' ? 'ew-resize' : 'ns-resize') : this.trafiony(e) || this.trafionyElement(e) ? 'move' : 'crosshair'
         }
         this.odswiez()
-      }
+      } else if (e.pointerType !== 'touch') this.el.style.cursor = this.uchwytSkosu(e) ? 'pointer' : 'grab'
       return
     }
     if (a.typ === 'szczypta') {
@@ -515,6 +580,42 @@ export class Scena {
       this.odswiez()
       return
     }
+    if (a.typ === 'skos') {
+      const k = a.przed.skosy[a.nr], l = this.naScianie(e, k.sciana)
+      if (!l) return
+      const W = a.przed.sciany[k.sciana]
+      const h = a.co === 'h' ? Math.round(Math.min(p.wysokosc - 100, Math.max(300, l.y)) / 10) * 10 : k.h
+      const w = a.co === 'w' ? Math.round(Math.min(W, Math.max(200, k.strona === 'lewy' ? l.x : W - l.x)) / 10) * 10 : k.w
+      const pr = structuredClone(a.przed)
+      const zmiany = skosZDopasowaniem(pr, k, { h, w })
+      a.odmowa = !zmiany
+      if (!zmiany) return
+      // kolejność skosów musi zostać, bo uchwyt pamięta numer
+      const nowy = pr.skosy.pop()!
+      pr.skosy.splice(a.nr, 0, nowy)
+      a.opis = opisDopasowania(zmiany)
+      a.ruszone = true
+      ustaw({ projekt: pr })
+      return
+    }
+    if (a.typ === 'wyspa') {
+      const v = this.promien(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -a.wys), new THREE.Vector3())
+      if (!v) return
+      const x = Math.round((v.x / MM - a.dx) / 10) * 10, z = Math.round((v.z / MM - a.dz) / 10) * 10
+      const akt = p.wyspa!
+      for (const [xx, zz] of [[x, z], [x, akt.z], [akt.x, z]]) {
+        if (xx === akt.x && zz === akt.z) continue
+        const w = { ...akt, x: xx, z: zz }
+        const r = { ...p, wyspa: w }
+        const s = rzutWyspy(r)!
+        if (s.x < -1 || s.x + s.w > p.sciany[0] + 1 || s.z + s.d > 7000 || !wyspaPasuje(r)) continue
+        a.ruszone = true
+        zmien((pp) => { pp.wyspa = w }, true)
+        break
+      }
+      return
+    }
+    if (a.typ === 'przenies') { this.przenies(e, a); return }
     if (!q) return
     const zas = 12 * this.mmPx()
     if (a.typ === 'rysuj') {
@@ -531,23 +632,6 @@ export class Scena {
       }
       a.r = r.w > 20 && r.h > 20 ? r : null
       this.odswiez()
-    } else if (a.typ === 'przenies') {
-      if (!a.ruszone && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 5) return
-      const mod = a.przed.moduly.find((m) => m.id === a.id), el0 = a.przed.elementy.find((m) => m.id === a.id)
-      const m0 = (mod ?? el0)!
-      const gl = mod ? undefined : Math.max(2, m0.d)
-      const cx = celeX(a.przed, s.sciana, a.id), cy = celeY(a.przed, s.sciana, a.id)
-      const x = przyciagnij(q.x - a.dx, [...cx, ...cx.map((c) => c - m0.w)], zas)
-      const y = Math.max(0, przyciagnij(q.y - a.dy, [...cy, ...cy.map((c) => c - m0.h)], zas * 1.5))
-      const akt = (mod ? p.moduly : p.elementy).find((m) => m.id === a.id)!
-      const wolne = (xx: number, yy: number) => mod ? !kolidujeModul(a.przed, { ...mod, x: xx, y: yy }) : !koliduje(a.przed, s.sciana, { x: xx, y: yy, w: m0.w, h: m0.h }, a.id, gl)
-      const W = p.sciany[s.sciana]
-      // narożna nie rusza się z rogu, a drzwi i komin z podłogi
-      const gx = mod?.rog ? mod.x : Math.min(W - m0.w, Math.max(0, x)), gy = el0 && (el0.typ === 'drzwi' || el0.typ === 'przejscie' || el0.typ === 'komin') ? 0 : Math.min(wysokoscSciany(p, s.sciana) - m0.h, y)
-      const cel = wolne(gx, gy) ? [gx, gy] : wolne(gx, akt.y) ? [gx, akt.y] : wolne(akt.x, gy) ? [akt.x, gy] : null
-      if (!cel || (cel[0] === akt.x && cel[1] === akt.y)) return
-      a.ruszone = true
-      zmien((pp) => { const m = (mod ? pp.moduly : pp.elementy).find((b) => b.id === a.id)!; m.x = cel[0]; m.y = cel[1]; if (pp.skosy.length && 'sekcje' in m) przelicz(pp, m) }, true)
     } else if (a.typ === 'rozmiar') {
       const mod = a.przed.moduly.find((m) => m.id === a.id)
       const m0 = (mod ?? a.przed.elementy.find((m) => m.id === a.id))!
@@ -588,7 +672,50 @@ export class Scena {
     }
   }
 
+  /** Przesuwa szafkę, okno, komin… po ścianie. W 3D może też przejść na inną ścianę. */
+  private przenies(e: PointerEvent, a: Extract<Akcja, { typ: 'przenies' }>) {
+    const s = pobierz(), p = s.projekt!
+    if (!a.ruszone && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 5) return
+    const mod = a.przed.moduly.find((m) => m.id === a.id), el = a.przed.elementy.find((m) => m.id === a.id)
+    const m0 = (mod ?? el)!
+    const akt = (mod ? p.moduly : p.elementy).find((m) => m.id === a.id)!
+    const w3d = s.widok === '3d'
+    let sciana = w3d ? akt.sciana : s.sciana
+    let q = this.naScianie(e, sciana, a.pz)
+    if (w3d && !mod?.rog) {
+      // kursor wyjechał poza ścianę: sprawdź, czy nie wskazuje innej
+      const trafia = (i: number, zapas: number) => { const v = this.naScianie(e, i, a.pz); return v && v.x >= -zapas && v.x <= p.sciany[i] + zapas && v.y > -400 && v.y < p.wysokosc + 400 ? v : null }
+      if (!trafia(sciana, 150)) for (const i of scianyPokoju(p)) if (i !== sciana) { const v = trafia(i, 0); if (v) { sciana = i; q = v; break } }
+    }
+    if (!q) return
+    const zas = 12 * this.mmPx(), W = p.sciany[sciana]
+    const gl = mod ? pelnaGlebokosc(mod) : Math.max(2, m0.d)
+    const cx = celeX(a.przed, sciana, a.id), cy = celeY(a.przed, sciana, a.id)
+    const x = przyciagnij(q.x - a.dx, [...cx, ...cx.map((c) => c - m0.w)], zas)
+    const y = Math.max(0, przyciagnij(q.y - a.dy, [...cy, ...cy.map((c) => c - m0.h)], zas * 1.5))
+    const wolne = (xx: number, yy: number) => mod ? !kolidujeModul(a.przed, { ...mod, sciana, x: xx, y: yy }) : elementPasuje(a.przed, { ...el!, sciana, x: xx, y: yy })
+    // narożna nie rusza się z rogu, drzwi i komin z podłogi, a w 3D stojąca szafka też na niej zostaje
+    const stoi = el ? el.typ === 'drzwi' || el.typ === 'przejscie' || el.typ === 'komin' : w3d && mod!.y < 1
+    const gx = mod?.rog ? mod.x : Math.min(W - m0.w, Math.max(0, x)), gy = stoi ? 0 : Math.min(wysokoscSciany(p, sciana) - m0.h, y)
+    const ta = sciana === akt.sciana
+    let cel: [number, number] | null = null
+    for (const yy of ta ? [gy, akt.y] : [gy, m0.y]) {
+      const xx = mod?.rog ? (wolne(gx, yy) ? gx : null) : najblizszeWolne(a.przed, sciana, gx, m0.w, a.id, gl, (v) => wolne(v, yy))
+      if (xx !== null) { cel = [xx, yy]; break }
+    }
+    if (!cel || (ta && cel[0] === akt.x && cel[1] === akt.y)) return
+    a.ruszone = true
+    const c = cel
+    zmien((pp) => {
+      const m = (mod ? pp.moduly : pp.elementy).find((b) => b.id === a.id)!
+      m.sciana = sciana; m.x = c[0]; m.y = c[1]
+      if (pp.skosy.length && 'sekcje' in m) przelicz(pp, m)
+    }, true, ta ? {} : { sciana })
+  }
+
   private gora(e: PointerEvent) {
+    clearTimeout(this.zegarChwytu)
+    this.podniesione = false
     this.wskazniki.delete(e.pointerId)
     const a = this.akcja, s = pobierz()
     delete this.el.dataset.rysuje
@@ -605,7 +732,8 @@ export class Scena {
       if (a.odmowa) powiedz('Dalej się nie da, bo meble, okna lub drzwi nie zmieszczą się na ścianie. Najpierw je przesuń albo zwęź.')
       this.dopasuj()
     }
-    if ((a.typ === 'przenies' || a.typ === 'rozmiar' || a.typ === 'sciana') && a.ruszone) punktHistorii(a.przed)
+    if (a.typ === 'skos') powiedzSkos(a)
+    if ((a.typ === 'przenies' || a.typ === 'rozmiar' || a.typ === 'sciana' || a.typ === 'skos' || a.typ === 'wyspa') && a.ruszone) punktHistorii(a.przed)
     if (a.typ === 'rysuj' && a.r) {
       const r = a.r
       if (r.w < 150 || r.h < 150) powiedz('Za mała szafka. Narysuj prostokąt co najmniej 15 × 15 cm.')

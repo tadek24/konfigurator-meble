@@ -9,7 +9,7 @@ import {
 } from '../model/uklad'
 import { miniatura, obrazAkcesorium } from '../scena/miniatury'
 import { pobierz, powiedz, punktHistorii, useStan, ustaw, zmien, zmienModul } from '../store'
-import { wstawElement, wstawWyspe } from './Menu'
+import { wstawElement, wstawWyspe, zastosujSkos } from './Menu'
 import { Rzut } from './Rzut'
 import { Schemat } from './Schemat'
 import { Licznik, Pole, Probka, Przelacznik, Wybor } from './wspolne'
@@ -109,6 +109,9 @@ function UkladPomieszczenia({ p }: { p: Projekt }) {
       </div>
       <h2>Okna, drzwi i przeszkody{p.uklad !== 'prosta' && <small>{nazwySciany[sciana === WYSPA ? 0 : sciana].toLowerCase()}</small>}</h2>
       <div className="wybor">{ELEMENTY.map((e) => <button key={e.id} onClick={() => wstawElement(e.id)}>{e.nazwa}</button>)}</div>
+      {p.elementy.length > 0 && <ul className="elementy">{p.elementy.map((e) => (
+        <li key={e.id}><button className="link" onClick={() => ustaw({ element: e.id, modul: null, komora: null, sciana: e.sciana, widok: 'rysunek', narzedzie: 'szafka' })}>{elem(e.typ).nazwa}</button> {scianyProjektu(p).length > 1 && nazwySciany[e.sciana].toLowerCase() + ', '}{Math.round(e.x)} mm od lewej</li>
+      ))}</ul>}
       <h2>Skosy</h2>
       {wolneKonce(p).map((g) => <PoleSkosu key={g.sciana + g.strona} p={p} g={g} />)}
       {(p.kategoria === 'kuchnia' || p.kategoria === 'szafa' || p.wyspa) && <PanelWyspy p={p} />}
@@ -139,10 +142,10 @@ function PoleSkosu({ p, g }: { p: Projekt; g: ReturnType<typeof wolneKonce>[numb
   const s = p.skosy.find((q) => q.sciana === g.sciana && q.strona === g.strona)
   const nazwa = p.uklad === 'prosta' ? (g.strona === 'lewy' ? 'Z lewej strony' : 'Z prawej strony') : `${nazwySciany[g.sciana]}, od ${g.strona === 'lewy' ? 'lewej' : 'prawej'}`
   const zm = (z: { h: number; w: number } | null) => {
-    let ok = true
-    zmien((q) => { ok = ustawSkos(q, g, z); return ok ? undefined : false }, false, z && !s ? { sciana: g.sciana, widok: 'rysunek', narzedzie: 'szafka' } : {})
-    if (!ok) powiedz('Przy takim skosie coś się nie mieści: szafka z blatem, narożna, z drzwiami przesuwnymi albo okno. Odsuń to od skosu i spróbuj ponownie.')
+    if (!z) { zmien((q) => { ustawSkos(q, g, null) }); return }
+    zastosujSkos(g, z, !s)
   }
+  const druga = wolneKonce(p).find((k) => (k.sciana !== g.sciana || k.strona !== g.strona) && !p.skosy.some((q) => q.sciana === k.sciana && q.strona === k.strona))
   return (
     <div className="skos">
       <Przelacznik nazwa={nazwa} wl={!!s} onZmiana={(v) => zm(v ? { h: 1000, w: Math.min(1500, Math.round(p.sciany[g.sciana] * 0.45)) } : null)} />
@@ -150,6 +153,7 @@ function PoleSkosu({ p, g }: { p: Projekt; g: ReturnType<typeof wolneKonce>[numb
         <Pole nazwa="Wysokość przy ścianie" wartosc={s.h} min={300} max={p.wysokosc - 100} onZmiana={(h) => zm({ ...s, h })} />
         <Pole nazwa="Długość skosu w poziomie" wartosc={s.w} min={200} max={p.sciany[g.sciana]} onZmiana={(w) => zm({ ...s, w })} />
       </div>}
+      {s && <p className="dopisek">Złap żółte koło na końcu skosu i przeciągnij, a szafki się dopasują. {druga && <button className="link" onClick={() => zastosujSkos(druga, { h: s.h, w: Math.min(s.w, p.sciany[druga.sciana]) }, true, g)}>Przenieś na drugą stronę</button>}</p>}
     </div>
   )
 }
@@ -268,7 +272,7 @@ function Wymiary({ p, m }: { p: Projekt; m: Modul }) {
 function PanelElementu({ p, e }: { p: Projekt; e: ElementSciany }) {
   const zm = (z: Partial<ElementSciany>) => {
     const n = { ...e, ...z }
-    if (!elementPasuje(p, n)) return powiedz('Tu się nie mieści: zachodzi na szafkę albo inny element, albo wychodzi poza ścianę.')
+    if (!elementPasuje(p, n)) return powiedz(e.typ === 'komin' ? 'Tu się nie mieści. Szafka musi być głębsza od komina o co najmniej 6 cm, a narożnej nie da się na nim postawić.' : 'Tu się nie mieści: zachodzi na szafkę albo inny element, albo wychodzi poza ścianę.')
     zmien((q) => { Object.assign(q.elementy.find((a) => a.id === e.id)!, z) })
   }
   const W = p.sciany[e.sciana], stoi = e.typ === 'drzwi' || e.typ === 'przejscie' || e.typ === 'komin'
@@ -285,7 +289,8 @@ function PanelElementu({ p, e }: { p: Projekt; e: ElementSciany }) {
         <Pole nazwa="Od prawej" wartosc={Math.round(W - e.x - e.w)} max={W} onZmiana={(v) => zm({ x: W - e.w - v })} />
         {!stoi && <Pole nazwa="Od podłogi" wartosc={Math.round(e.y)} max={p.wysokosc} onZmiana={(y) => zm({ y })} />}
       </div>
-      <p className="dopisek">Możesz go też przeciągnąć na rysunku. Szafki nie wejdą na to miejsce.</p>
+      <p className="dopisek">{e.typ === 'komin' ? 'Przeciągnij go na rysunku albo w 3D, także za szafki. Szafka musi być głębsza od komina o co najmniej 6 cm, a półki, plecy i blat dostaną wycięcie.' : 'Możesz go też przeciągnąć na rysunku albo w 3D. Szafki nie wejdą na to miejsce.'}</p>
+      {e.typ === 'komin' && <p className="dopisek">Jeśli to czynny komin dymowy albo spalinowy, przed zabudową zapytaj kominiarza o wymagany odstęp od płyt i dostęp do wyczystki.</p>}
       <div className="akcje">
         <button className="przycisk" onClick={() => ustaw({ element: null })}>Gotowe</button>
         <button className="przycisk grozny" onClick={() => zmien((q) => { q.elementy = q.elementy.filter((a) => a.id !== e.id) }, false, { element: null })}>Usuń</button>

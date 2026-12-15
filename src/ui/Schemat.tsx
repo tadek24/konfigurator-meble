@@ -140,7 +140,7 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
           </g>
         )
       })}
-      {el.filter((e) => e.y < 1).map((e) => wym(e.x, e.x + e.w, H + 120, 'e' + e.id))}
+      {el.filter((e) => e.y < 1 && !stoja.some((m) => m.x < e.x + e.w - 1 && e.x < m.x + m.w - 1)).map((e) => wym(e.x, e.x + e.w, H + 120, 'e' + e.id))}
       {stoja.map((m) => wym(m.x, m.x + m.w, H + 120, 's' + m.id))}
       {wisza.map((m) => wym(m.x, m.x + m.w, H + 230, 'w' + m.id))}
       {wym(0, W, H + 340, 'calosc')}

@@ -1,5 +1,6 @@
 import type { Prost } from '../model/uklad'
 import { BLAT, WYSOKOSC, WYSPA, obszar, polozenia, profil, przeszkody, sufit, wysokoscSciany } from '../model/uklad'
+import type { Projekt, Skos } from '../model/typy'
 import type { Stan } from '../store'
 
 export interface Nakladka {
@@ -8,9 +9,19 @@ export interface Nakladka {
   widoczna: boolean
   rysowany: Prost | null
   ciagnieSciane: number | null
+  ciagnieSkos: { nr: number; co: 'h' | 'w' } | null
+  podniesione: boolean
   kursor: { x: number; y: number } | null
   ciecie: { sciana: number; modul: string; sekcja: string; komora: string; x: number; y: number; a: [number, number, number, number]; wym: [number, number]; pion: boolean } | null
   otwarcie: number
+}
+
+/** Uchwyty skosu: na rysunku zawsze, w 3D tylko przy otwartej zakładce Układ, żeby nie zasłaniały mebli. */
+export const skosyDoEdycji = (s: Stan) => s.widok === 'rysunek' ? s.narzedzie === 'szafka' : s.zakladka === 'uklad' && !s.modul && !s.element
+/** Punkty do ciągnięcia, w układzie ściany. */
+export const koncowkiSkosu = (p: Projekt, k: Skos): { h: [number, number]; w: [number, number] } => {
+  const W = p.sciany[k.sciana], l = k.strona === 'lewy'
+  return { h: [l ? 0 : W, k.h], w: [l ? k.w : W - k.w, p.wysokosc] }
 }
 
 const ZOLTY = '#ffcb1f', GRAFIT = '#23282b', CZERWONY = '#c4261d'
@@ -23,6 +34,19 @@ export function rysujNakladke(g: CanvasRenderingContext2D, n: Nakladka) {
   g.lineCap = 'butt'
   if (n.stan.widok === 'rysunek') rysunek(g, n)
   zaznaczenie(g, n)
+  if (!skosyDoEdycji(n.stan)) return
+  p.skosy.forEach((k, nr) => {
+    if (n.stan.widok === 'rysunek' && k.sciana !== n.stan.sciana) return
+    const u = koncowkiSkosu(p, k)
+    const [a, b] = [n.rzut(k.sciana, ...u.h), n.rzut(k.sciana, ...u.w)]
+    if (n.stan.widok === '3d') { g.strokeStyle = CZERWONY; g.lineWidth = 2; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke() }
+    for (const [co, [x, y]] of [['h', a], ['w', b]] as const) {
+      const akt = n.ciagnieSkos?.nr === nr && n.ciagnieSkos.co === co
+      g.beginPath(); g.arc(x, y, akt ? 11 : 9, 0, Math.PI * 2)
+      g.fillStyle = ZOLTY; g.fill(); g.strokeStyle = GRAFIT; g.lineWidth = 2; g.stroke()
+      if (n.stan.widok === '3d' || akt) napis(g, String(k[co]), x, y - 24, { tlo: '#fff', rozm: 14 })
+    }
+  })
 }
 
 function napis(g: CanvasRenderingContext2D, t: string, x: number, y: number, o: { tlo?: string; kolor?: string; rozm?: number; obrot?: number } = {}) {
@@ -97,7 +121,7 @@ function rysunek(g: CanvasRenderingContext2D, n: Nakladka) {
   // narożna liczy się ramieniem, które stoi przy tej ścianie
   const ms = p.moduly.flatMap((m) => { const o = obszar(p, m, sciana); return o ? [{ ...m, x: o.x, w: o.w, id: m.id }] : [] })
   // łańcuch wymiarów stojących szafek pod podłogą
-  const stoja = [...ms.filter((m) => m.y < 1), ...p.elementy.filter((e) => e.sciana === sciana && e.y < 1).map((e) => ({ x: e.x, w: e.w }))].sort((a, b) => a.x - b.x)
+  const stoja = [...ms.filter((m) => m.y < 1), ...p.elementy.filter((e) => e.sciana === sciana && e.y < 1 && !ms.some((m) => m.y < 1 && m.x < e.x + e.w - 1 && e.x < m.x + m.w - 1)).map((e) => ({ x: e.x, w: e.w }))].sort((a, b) => a.x - b.x)
   let ost = 0
   for (const m of stoja) {
     if (m.x - ost > 15) wymiar(g, rz(ost, 0)[0], y0 + 22, rz(m.x, 0)[0], y0 + 22, String(Math.round(m.x - ost)), '#7b8589')
@@ -127,6 +151,12 @@ function rysunek(g: CanvasRenderingContext2D, n: Nakladka) {
     wymiar(g, ax, yg - 14, bx, yg - 14, String(s.w), CZERWONY)
   }
   if (sciana === WYSPA) { g.strokeStyle = 'rgba(35,40,43,.3)'; g.setLineDash([6, 5]); g.lineWidth = 1.5; g.strokeRect(x0, yg, x1 - x0, y0 - yg); g.setLineDash([]) }
+  // komin za szafkami: przerywany obrys, żeby było wiadomo, gdzie jest
+  for (const e of p.elementy) if (e.typ === 'komin' && e.sciana === sciana) {
+    const [a, b] = rz(e.x, Math.min(H, sufit(p, sciana, e.x), sufit(p, sciana, e.x + e.w))), [c, d] = rz(e.x + e.w, 0)
+    g.strokeStyle = 'rgba(35,40,43,.75)'; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.strokeRect(a, b, c - a, d - b); g.setLineDash([])
+    if (c - a > 34) napis(g, 'komin', (a + c) / 2, b + 15, { tlo: p.kolorSciany, rozm: 12 })
+  }
   // uchwyty ściany
   if (n.stan.narzedzie === 'szafka') {
     const [hx, hy] = rz(sciana === 1 ? 0 : W, H / 2), [gx, gy] = rz(W / 2, H)
@@ -196,7 +226,8 @@ function zaznaczenie(g: CanvasRenderingContext2D, n: Nakladka) {
   wielokat(rogi)
   g.strokeStyle = 'rgba(35,40,43,.55)'; g.lineWidth = 4.5; g.stroke()
   wielokat(rogi)
-  g.strokeStyle = ZOLTY; g.lineWidth = 2.5; g.stroke()
+  g.strokeStyle = ZOLTY; g.lineWidth = n.podniesione ? 4 : 2.5; g.stroke()
+  if (n.podniesione) { g.fillStyle = 'rgba(255,203,31,.16)'; g.fill() }
 
   if (plaski) {
     if (s.narzedzie === 'szafka') {

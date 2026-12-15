@@ -232,10 +232,22 @@ export function obszary(p: Projekt, m: Modul): { sciana: number; x: number; w: n
 }
 export const obszar = (p: Projekt, m: Modul, sciana: number) => obszary(p, m).find((o) => o.sciana === sciana)
 
+/** Ile co najmniej musi zostać z głębokości szafki (z frontem) przed kominem, żeby dało się go zabudować. */
+const PRZED_KOMINEM = 82
+export const LUZ_KOMINA = 10
+export interface Wneka { x0: number; x1: number; d: number }
+/** Kominy schowane za szafką, w jej układzie: zakres szerokości i głębokość wycięcia. */
+export const wneki = (p: Projekt, m: Modul): Wneka[] => m.rog ? [] : p.elementy
+  .filter((e) => e.typ === 'komin' && e.sciana === m.sciana && e.x < m.x + m.w - 1 && m.x < e.x + e.w - 1)
+  .map((e) => ({ x0: Math.max(0, e.x - m.x - LUZ_KOMINA), x1: Math.min(m.w, e.x + e.w - m.x + LUZ_KOMINA), d: e.d + LUZ_KOMINA }))
+/** Głębokość, którą komin zabiera między x0 a x1 szafki. */
+export const zabranaGlebokosc = (w: Wneka[], x0: number, x1: number) => Math.max(0, ...w.filter((q) => q.x0 < x1 - 0.5 && x0 < q.x1 - 0.5).map((q) => q.d))
+
 type Przeszkoda = Prost & { rog?: boolean; id: string }
 /** Zajęte prostokąty na ścianie: szafki, okna, drzwi i to, co wystaje z sąsiedniej ściany w rogu. */
-export function przeszkody(p: Projekt, sciana: number, bez?: string, glebokosc?: number): Przeszkoda[] {
+export function przeszkody(p: Projekt, sciana: number, bez?: string, glebokosc?: number, zabudowaKomina = true): Przeszkoda[] {
   const ja = p.moduly.find((m) => m.id === bez)
+  const komin = p.elementy.find((e) => e.id === bez && e.typ === 'komin')
   // w rogu liczy się głębokość tego, co ma tu stanąć
   const moja = (glebokosc ?? (ja ? pelnaGlebokosc(ja) : 582)) - 1
   const wynik: Przeszkoda[] = []
@@ -247,26 +259,29 @@ export function przeszkody(p: Projekt, sciana: number, bez?: string, glebokosc?:
   }
   for (const m of p.moduly) {
     if (m.id === bez) continue
+    // komin może wejść za dostatecznie głęboką szafkę
+    if (komin && !m.rog && m.sciana === sciana && pelnaGlebokosc(m) - komin.d >= PRZED_KOMINEM) continue
     const o = obszar(p, m, sciana)
     if (o) wynik.push({ id: m.id, x: o.x, y: m.y, w: o.w, h: pelnaWysokosc(m) })
     else if (!m.rog) zRogu(m.id, m.sciana, m.x, m.w, m.y, pelnaWysokosc(m), pelnaGlebokosc(m))
   }
   for (const e of p.elementy) {
     if (e.id === bez) continue
+    if (zabudowaKomina && !ja?.rog && e.typ === 'komin' && e.sciana === sciana && moja + 1 - e.d >= PRZED_KOMINEM) continue
     if (e.sciana === sciana) wynik.push({ id: e.id, x: e.x, y: e.y, w: e.w, h: e.h })
     else zRogu(e.id, e.sciana, e.x, e.w, e.y, e.h, Math.max(20, e.d))
   }
   return wynik
 }
 
-export function koliduje(p: Projekt, sciana: number, r: Prost, bez?: string, glebokosc?: number) {
+export function koliduje(p: Projekt, sciana: number, r: Prost, bez?: string, glebokosc?: number, zabudowaKomina = true) {
   if (r.x < -1 || r.x + r.w > p.sciany[sciana] + 1 || r.y < -1 || r.y + r.h > wysokoscSciany(p, sciana) + 1) return true
-  return przeszkody(p, sciana, bez, glebokosc).some((o) => nachodza(o, r))
+  return przeszkody(p, sciana, bez, glebokosc, zabudowaKomina).some((o) => nachodza(o, r))
 }
 export const kolidujeModul = (p: Projekt, m: Modul) =>
-  !podSufitem(p, m) || obszary(p, m).some((o) => koliduje(p, o.sciana, { x: o.x, y: m.y, w: o.w, h: pelnaWysokosc(m) }, m.id, pelnaGlebokosc(m)))
+  !podSufitem(p, m) || obszary(p, m).some((o) => koliduje(p, o.sciana, { x: o.x, y: m.y, w: o.w, h: pelnaWysokosc(m) }, m.id, pelnaGlebokosc(m), !m.rog))
 const kolidujeElement = (p: Projekt, e: ElementSciany) =>
-  (e.typ !== 'komin' && Math.min(sufit(p, e.sciana, e.x), sufit(p, e.sciana, e.x + e.w)) < e.y + e.h - 1) || koliduje(p, e.sciana, e, e.id, Math.max(2, e.d))
+  (e.typ !== 'komin' && Math.min(sufit(p, e.sciana, e.x), sufit(p, e.sciana, e.x + e.w)) < e.y + e.h - 1) || koliduje({ ...p, elementy: [...p.elementy.filter((q) => q.id !== e.id), e] }, e.sciana, e, e.id, Math.max(2, e.d), false)
 export const wszystkoSieMiesci = (p: Projekt) => !p.moduly.some((m) => kolidujeModul(p, m)) && !p.elementy.some((e) => kolidujeElement(p, e)) && wyspaPasuje(p)
 
 /** Szafki narożne zawsze trzymają się swojego rogu. */
@@ -291,6 +306,101 @@ export function zmienSciane(p: Projekt, i: number, v: number): boolean {
 }
 
 const skosyZaDlugie = (p: Projekt) => [0, 1, 2].some((i) => p.skosy.filter((s) => s.sciana === i).reduce((a, s) => a + s.w, 0) > p.sciany[i])
+
+/** Wolne miejsce najbliżej podanego x, z tych, które przylegają do sąsiadów. */
+export function najblizszeWolne(p: Projekt, sciana: number, x: number, w: number, bez: string, gl: number, wolne: (x: number) => boolean, zasieg = 900): number | null {
+  const W = p.sciany[sciana]
+  const kand = [x, 0, W - w, ...przeszkody(p, sciana, bez, gl).flatMap((o) => [o.x + o.w, o.x - w]), ...zalamania(p, sciana).flatMap((z) => [z, z - w])]
+    .filter((v) => v >= 0 && v <= W - w && Math.abs(v - x) <= zasieg).sort((a, b) => Math.abs(a - x) - Math.abs(b - x))
+  return kand.find(wolne) ?? null
+}
+
+/** Najdłuższy kawałek x0…x1, nad którym sufit jest co najmniej na wysokości `top`. */
+function podWysokim(p: Projekt, sciana: number, x0: number, x1: number, top: number): [number, number] {
+  let a = x0, b = x1
+  while (a < b && sufit(p, sciana, a) < top) a += 5
+  while (b > a && sufit(p, sciana, b) < top) b -= 5
+  return [Math.ceil(a / 10) * 10 > x0 + 5 ? Math.ceil(a / 10) * 10 : a, Math.floor(b / 10) * 10 < x1 - 5 ? Math.floor(b / 10) * 10 : b]
+}
+
+/** Przycina i przestawia to, co po zmianie skosu przestało się mieścić. Zwraca opis zmian albo null, gdy się nie da. */
+function dopasujDoSkosow(p: Projekt): string[] | null {
+  const zmiany: string[] = []
+  const opis = (m: Modul) => (m.y >= 900 ? 'szafkę wiszącą' : m.h > 1150 ? 'wysoką szafkę' : 'szafkę')
+  for (const m of [...p.moduly]) {
+    if (podSufitem(p, m)) continue
+    if (m.rog) return null
+    if (m.przesuwne) {
+      m.przesuwne = 0; przelicz(p, m)
+      zmiany.push('drzwi przesuwne zamieniłem na uchylne, bo przesuwne nie wejdą pod skos')
+      if (podSufitem(p, m)) continue
+    }
+    const stara = structuredClone(m)
+    const top = m.blat ? m.y + pelnaWysokosc(m) : m.y + LUZ_SKOSU + m.cokol + 225
+    const [a, b] = podWysokim(p, m.sciana, m.x, m.x + m.w, top)
+    const przed = ostrzezenia(p, m).length
+    const n = structuredClone(m)
+    n.x = a; n.w = b - a
+    let dobra = n.w >= Math.max(300, granice(p, n).minW)
+    if (dobra) {
+      przelicz(p, n)
+      dobra = podSufitem(p, n) && ostrzezenia(p, n).length <= przed && !n.sekcje.some((s) => s.naWierzchu && sprawdzWierzch(n, s, s.naWierzchu))
+    }
+    if (dobra) {
+      Object.assign(m, n)
+      zmiany.push(`${opis(m)} zwęziłem do ${Math.round(m.w)} mm`)
+      // pod skosem, obok skróconego blatu, zostaje miejsce na niższą, ściętą szafkę
+      const lewa = a - stara.x, prawa = stara.x + stara.w - b, luz = Math.max(lewa, prawa)
+      // ścięta szafka już tam stoi: po prostu rośnie w zwolnione miejsce
+      const sasiad = luz > 5 && p.moduly.find((q) => q !== m && q.sciana === m.sciana && !q.blat && !q.rog && Math.abs(q.y - m.y) < 2 && q.h === stara.h && Math.abs(lewa > prawa ? q.x + q.w - stara.x : stara.x + stara.w - q.x) < 2)
+      if (sasiad) {
+        const byl = structuredClone(sasiad)
+        if (lewa <= prawa) sasiad.x -= luz
+        sasiad.w += luz
+        przelicz(p, sasiad)
+        if (kolidujeModul(p, sasiad)) Object.assign(sasiad, byl)
+        else { zmiany.push('niska szafka obok wypełniła zwolnione miejsce'); continue }
+      }
+      if (stara.blat && luz >= 250) {
+        const x0 = lewa > prawa ? stara.x : b
+        const [c, d] = podWysokim(p, m.sciana, x0, x0 + luz, stara.cokol + LUZ_SKOSU + 230)
+        if (d - c >= 250) {
+          const k = szafkaZProstokata(p, m.sciana, { x: c, y: 0, w: d - c, h: stara.h })
+          Object.assign(k, { d: stara.d, cokol: stara.cokol, blat: false, plyty: { ...stara.plyty } })
+          przelicz(p, k)
+          p.moduly.push(k)
+          if (kolidujeModul(p, k)) p.moduly.pop()
+          else zmiany.push('obok dostawiłem niską szafkę ściętą do skosu')
+        }
+      }
+      continue
+    }
+    // nie da się skrócić, więc szafka ucieka spod skosu
+    const x = najblizszeWolne(p, m.sciana, m.x, m.w, m.id, pelnaGlebokosc(m), (v) => !kolidujeModul(p, { ...m, x: v }), 99999)
+    if (x === null) return null
+    zmiany.push(`${opis(m)} przesunąłem o ${Math.round(Math.abs(x - m.x))} mm`)
+    m.x = x
+    przelicz(p, m)
+  }
+  for (const e of p.elementy) {
+    if (!kolidujeElement(p, e)) continue
+    const x = najblizszeWolne(p, e.sciana, e.x, e.w, e.id, Math.max(2, e.d), (v) => !kolidujeElement(p, { ...e, x: v }), 99999)
+    if (x === null) return null
+    zmiany.push(`${elem(e.typ).biernik} przesunąłem o ${Math.round(Math.abs(x - e.x))} mm`)
+    e.x = x
+  }
+  return zmiany
+}
+
+/** Dodaje albo zmienia skos i dopasowuje do niego meble. Zwraca opis zmian, a null, gdy coś się nie zmieści. */
+export function skosZDopasowaniem(p: Projekt, gdzie: Pick<Skos, 'sciana' | 'strona'>, z: { h: number; w: number }): string[] | null {
+  p.skosy = [...p.skosy.filter((s) => s.sciana !== gdzie.sciana || s.strona !== gdzie.strona), { sciana: gdzie.sciana, strona: gdzie.strona, h: z.h, w: z.w }]
+  if (skosyZaDlugie(p)) return null
+  przeliczWszystko(p)
+  const zmiany = dopasujDoSkosow(p)
+  return zmiany && wszystkoSieMiesci(p) ? zmiany : null
+}
+export const opisDopasowania = (z: string[]) => { const t = [...new Set(z)].join(', '); return t ? `Dopasowałem meble do skosu: ${t}.` : '' }
 
 /** Dodaje, zmienia albo (null) usuwa skos. */
 export function ustawSkos(p: Projekt, gdzie: Pick<Skos, 'sciana' | 'strona'>, z: { h: number; w: number } | null): boolean {
@@ -427,6 +537,12 @@ export function sprawdz(p: Projekt, m: Modul, s: Sekcja, k: Komora, typ: TypWnet
   if (m.rog && !w.narozna) return { tekst: `${naz} nie pasuje do szafki narożnej. Wstaw to do szafki obok.` }
   if (!m.rog && typ === 'karuzela') return { tekst: 'Półki obrotowe pasują tylko do szafki narożnej. Dodasz ją w zakładce Układ.' }
   if (m.d < w.d) return { tekst: `${naz} wymaga szafki o głębokości co najmniej ${w.d} mm. Ta ma ${m.d} mm.` }
+  const kominy = wneki(p, m)
+  if (kominy.length && typ !== 'polki' && typ !== 'puste') {
+    const q = polozenia(p, m).find((a) => a.sekcja.id === s.id)
+    const zostaje = m.d - (q ? zabranaGlebokosc(kominy, q.x0, q.x1) : 0)
+    if (zostaje < w.d) return { tekst: `${naz} wymaga ${w.d} mm głębokości, a przed kominem zostaje ${zostaje} mm. Wstaw tam półki.` }
+  }
   if (typ === 'zmywarka') {
     const miejsce = m.sekcje.length === 1 && s.komory.length === 1 ? m.w : s.w
     if (!((miejsce >= 448 && miejsce <= 460) || (miejsce >= 598 && miejsce <= 620))) return { tekst: `Zmywarka wymaga miejsca o szerokości 450 albo 600 mm. Tu jest ${Math.round(miejsce)} mm.` }
@@ -567,6 +683,11 @@ export function ostrzezenia(p: Projekt, m: Modul): { tekst: string }[] {
   const wynik: { tekst: string }[] = []
   if (m.w > 2800) wynik.push({ tekst: 'Arkusz płyty ma 2800 mm długości. Tak szeroką zabudowę lepiej zrobić z dwóch szafek obok siebie.' })
   if (m.h > 2800) wynik.push({ tekst: 'Arkusz płyty ma 2800 mm długości. Tak wysoką zabudowę lepiej zrobić z szafki i nadstawki.' })
+  const kominy = wneki(p, m)
+  if (kominy.length) for (const q of polozenia(p, m)) {
+    const t = q.ki === 0 && q.sekcja.naWierzchu
+    if (t && t !== 'siedzisko' && t !== 'tv' && zabranaGlebokosc(kominy, q.x0, q.x1) > 120) wynik.push({ tekst: `„${naW(t).nazwa}” wypada w miejscu komina. Przesuń to na inną szafkę.` })
+  }
   const pr = profil(p, m)
   if (pr) {
     const tc = gruboscPodSkosem(pr, grubKorpusu(p, m))
@@ -598,7 +719,7 @@ function wolneOdRogu(p: Projekt, strona: Rog['strona'], sciana: number, y: numbe
   const W = p.sciany[sciana]
   const odPrawej = (sciana === 0) === (strona === 'prawy')
   let v = W
-  for (const o of przeszkody(p, sciana)) if (!o.rog && o.y < y + h - 1 && y < o.y + o.h - 1) v = Math.min(v, odPrawej ? W - o.x - o.w : o.x)
+  for (const o of przeszkody(p, sciana, undefined, undefined, false)) if (!o.rog && o.y < y + h - 1 && y < o.y + o.h - 1) v = Math.min(v, odPrawej ? W - o.x - o.w : o.x)
   return Math.max(0, v)
 }
 

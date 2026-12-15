@@ -59,6 +59,7 @@ Przed pierwszym zamówieniem sprawdź je ze swoją praktyką, wszystkie są w `s
 - szafka narożna: wieńce i półki z jednego kawałka z wyciętym narożem lub ściętym skosem, dwa kawałki pleców, front łamany albo ukośny
 - ramię narożnej co najmniej o 200 mm dłuższe niż głębokość korpusu, domyślnie 900 × 900 mm w dolnych szafkach i 600 × 600 mm w górnych
 - pod skosem wieniec, fronty i plecy są docinane, 15 mm luzu od skosu; blat, narożna i drzwi przesuwne pod skos nie wchodzą
+- komin za szafką: półki, wieńce, plecy i blat dostają wycięcie z luzem 10 mm, szafka musi być głębsza od komina o co najmniej 60 mm
 - wyspa ma z tyłu panel z płyty frontowej, blat może być wysunięty na hokery
 - rozkrój: cięcie 4 mm, obcięty brzeg 10 mm, arkusze 2800 × 2070 mm (Mirror 2800 × 2050, Acrylic i Metal 2800 × 1300)
 - zmywarka bez korpusu, między sąsiednimi szafkami

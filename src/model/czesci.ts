@@ -1,7 +1,7 @@
 import { gruboscPlyty } from './dekory'
 import { wyp } from './katalog'
 import type { Modul, Projekt, Rog, Sekcja, Wykonczenie } from './typy'
-import { BLAT, WYSPA, bezKorpusu, goraW, grubKorpusu, gruboscPodSkosem, obszar, otwartaKomora, plytaModulu, profil, zakresGory, polozenia, wlasnyFront, type PolozenieKomory } from './uklad'
+import { BLAT, WYSPA, bezKorpusu, goraW, grubKorpusu, wneki, zabranaGlebokosc, gruboscPodSkosem, obszar, otwartaKomora, plytaModulu, profil, zakresGory, polozenia, wlasnyFront, type PolozenieKomory } from './uklad'
 
 /**
  * Jedno źródło prawdy o budowie szafki: z tych części powstaje i model 3D, i lista formatek.
@@ -37,6 +37,8 @@ export interface Plyta {
   plan?: [number, number][]
   /** kształt od przodu [x, y], wypukły; grubość wzdłuż z */
   czolo?: [number, number][]
+  /** wymiary płyty przed wycięciem, gdy na rysunku składa się z kilku kawałków */
+  ciecie?: [number, number]
   /** część gotowego akcesorium, nie trafia na listę formatek */
   gotowe?: boolean
 }
@@ -71,7 +73,9 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
   const luzem = bezKorpusu(m)
   const usl: Os = p.uslojenie === 'pion' ? 'y' : 'x'
   const przesuniecia = new Map<number, number>()
-  const gl = m.przesuwne ? m.d - 85 : m.d // użyteczna głębokość wnętrza
+  const glCaly = m.przesuwne ? m.d - 85 : m.d // użyteczna głębokość wnętrza
+  const kominy = wneki(p, m)
+  const zKomina = (x0: number, x1: number) => zabranaGlebokosc(kominy, x0, x1)
 
   const okucie = (nazwa: string, ile = 1, jm?: string) => {
     const o = b.okucia.find((q) => q.nazwa === nazwa)
@@ -113,17 +117,28 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
     return c - a < 60 ? null : [a, c]
   }
 
+  /** Płyta pozioma od z0 do z1. Gdy za szafką stoi komin, dostaje z tyłu wycięcie. */
+  const pozioma = (nazwa: string, x: number, y: number, z0: number, sx: number, z1: number) => {
+    const w = kominy.filter((k) => k.x0 < x + sx - 1 && x < k.x1 - 1)
+    if (!w.length) { plyta(nazwa, x, y, z0, sx, t, z1 - z0, 'x'); return }
+    const ciecia = [x, x + sx, ...w.flatMap((k) => [k.x0, k.x1])].filter((q) => q >= x && q <= x + sx).sort((q, v) => q - v)
+    const kaw = ciecia.slice(1).map((c, i) => ({ a: ciecia[i], c, z: Math.max(z0, zKomina(ciecia[i] + 1, c - 1)) })).filter((k) => k.c - k.a > 1)
+    if (kaw.every((k) => k.z === kaw[0].z)) { plyta(nazwa, x, y, kaw[0].z, sx, t, z1 - kaw[0].z, 'x'); return }
+    const n = kaw.filter((k) => k.z > z0).map((k) => `${Math.round(k.c - k.a)} × ${Math.round(k.z - z0)}`).join(' i ')
+    kaw.forEach((k, i) => plyta(`${nazwa}, wyciąć pod komin ${n} mm`, k.a, y, k.z, k.c - k.a, t, z1 - k.z, 'x', 'przód', i ? { gotowe: true } : { ciecie: [sx, z1 - z0] }))
+  }
+
   /* ---------- korpus ---------- */
   const kom = polozenia(p, m)
   const dolne = new Set(kom.filter((q) => q.ki === 0 && wyp(q.komora.typ).dolna).map((q) => q.si))
   // pralka stoi na podłodze między bokami, zmywarka na własnych nóżkach za wspólnym cokołem
   const pralki = new Set(kom.filter((q) => q.komora.typ === 'pralka').map((q) => q.si))
   const bokDol = naNogach && !pralki.size ? m.cokol : 0
-  if (!luzem && !m.rog) for (const x of [0, m.w - t]) plyta('Bok', x, bokDol, 0, t, (pr ? najnizej(x, x + t) - tc : m.h) - bokDol, m.d, 'y')
+  if (!luzem && !m.rog) for (const x of [0, m.w - t]) plyta('Bok', x, bokDol, zKomina(x, x + t), t, (pr ? najnizej(x, x + t) - tc : m.h) - bokDol, m.d - zKomina(x, x + t), 'y')
 
   const sekX = m.sekcje.map((_, i) => kom.find((q) => q.si === i)!)
-  if (m.rog) { /* korpus narożny niżej */ } else if (dolne.size) sekX.forEach((q) => { if (!dolne.has(q.si)) plyta('Wieniec dolny', q.x0, m.cokol, 0, q.sekcja.w, t, m.d, 'x') })
-  else plyta('Wieniec dolny', t, m.cokol, 0, m.w - 2 * t, t, m.d, 'x')
+  if (m.rog) { /* korpus narożny niżej */ } else if (dolne.size) sekX.forEach((q) => { if (!dolne.has(q.si)) pozioma('Wieniec dolny', q.x0, m.cokol, 0, q.sekcja.w, m.d) })
+  else pozioma('Wieniec dolny', t, m.cokol, 0, m.w - 2 * t, m.d)
 
   if (pr) {
     // wieniec łamie się razem ze skosem, każdy prosty kawałek to osobna płyta
@@ -131,21 +146,33 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
       const [ax, ay] = pr[i - 1], [cx, cy] = pr[i]
       if (cx - ax < 2) continue
       const prosty = Math.abs(ay - cy) < 0.5, g = prosty ? t : t * Math.hypot(1, (cy - ay) / (cx - ax))
-      plyta(prosty ? 'Wieniec górny' : 'Wieniec górny pod skosem, ściąć końce pod kątem', ax, Math.min(ay, cy) - g, 0, Math.hypot(cx - ax, cy - ay), t, m.d, 'x', 'przód', { czolo: [[ax, ay - g], [cx, cy - g], [cx, cy], [ax, ay]] })
+      plyta((prosty ? 'Wieniec górny' : 'Wieniec górny pod skosem, ściąć końce pod kątem') + (zKomina(ax, cx) ? ', wyciąć pod komin' : ''), ax, Math.min(ay, cy) - g, 0, Math.hypot(cx - ax, cy - ay), t, m.d, 'x', 'przód', { czolo: [[ax, ay - g], [cx, cy - g], [cx, cy], [ax, ay]] })
     }
   } else if (luzem || m.rog) { /* sprzęt podtrzymują sąsiednie szafki i blat */ } else if (m.blat && p.kategoria === 'kuchnia') {
-    plyta('Trawers', t, m.h - t, 0, m.w - 2 * t, t, 100, 'x')
+    plyta('Trawers', t, m.h - t, zKomina(t, m.w - t), m.w - 2 * t, t, 100, 'x')
     plyta('Trawers', t, m.h - t, m.d - 100, m.w - 2 * t, t, 100, 'x')
-  } else plyta('Wieniec górny', t, m.h - t, 0, m.w - 2 * t, t, m.d, 'x')
+  } else pozioma('Wieniec górny', t, m.h - t, 0, m.w - 2 * t, m.d)
 
   for (let i = 1; i < sekX.length; i++) {
     const y = pralki.has(i) || pralki.has(i - 1) ? 0 : dolne.has(i) || dolne.has(i - 1) ? m.cokol : m.cokol + t
-    plyta('Przegroda', sekX[i].x0 - t, y, 3, t, (pr ? najnizej(sekX[i].x0 - t, sekX[i].x0) - tc : m.h - t) - y, gl - 3, 'y')
+    plyta('Przegroda', sekX[i].x0 - t, y, Math.max(3, zKomina(sekX[i].x0 - t, sekX[i].x0)), t, (pr ? najnizej(sekX[i].x0 - t, sekX[i].x0) - tc : m.h - t) - y, glCaly - 3 - zKomina(sekX[i].x0 - t, sekX[i].x0), 'y')
   }
-  const plecy = sciety(3, m.w - 3, m.cokol + 3, m.h - 3, 3)
-  if (plecy) b.detale.push({ k: 'czolo', mat: 'hdf', czolo: plecy, x: 0, y: 0, z: 1.5, sx: 0, sy: 0, sz: 3 })
-  else if (!luzem && !m.rog) box('hdf', m.w / 2, (m.h + m.cokol) / 2, 1.5, m.w - 6, m.h - m.cokol - 6, 3)
-  if (!luzem && !m.rog) b.hdf.push({ nazwa: plecy ? 'Plecy, ściąć skos' : 'Plecy', dl: Math.round(Math.max(...(pr ?? [[0, m.h]]).map((q) => q[1]))) - m.cokol - 6, szer: m.w - 6 })
+  if (!luzem && !m.rog) {
+    // plecy dzielą się przy kominie: po bokach przy ścianie, przed kominem wysunięte do przodu
+    const ciecia = [3, m.w - 3, ...kominy.flatMap((k) => [k.x0, k.x1])].filter((x) => x >= 3 && x <= m.w - 3).sort((x, y) => x - y)
+    for (let i = 1; i < ciecia.length; i++) {
+      const a = ciecia[i - 1], c = ciecia[i]
+      if (c - a < 8) continue
+      const z = zKomina(a + 1, c - 1), sk = sciety(a, c, m.cokol + 3, m.h - 3, 3)
+      if (sk) b.detale.push({ k: 'czolo', mat: 'hdf', czolo: sk, x: 0, y: 0, z: z + 1.5, sx: 0, sy: 0, sz: 3 })
+      else box('hdf', (a + c) / 2, (m.h + m.cokol) / 2, z + 1.5, c - a, m.h - m.cokol - 6, 3)
+      b.hdf.push({ nazwa: `Plecy${z ? ' przed kominem' : ''}${sk ? ', ściąć skos' : ''}`, dl: Math.round(pr ? zakresGory(pr, a, c)[1] : m.h) - m.cokol - 6, szer: c - a })
+    }
+    for (const k of kominy) for (const x of [k.x0, k.x1]) if (x > 3 && x < m.w - 3) {
+      const h = najnizej(x - 2, x + 2) - m.cokol - t - tc
+      box('hdf', x, m.cokol + t + h / 2, k.d / 2, 3, h, k.d); b.hdf.push({ nazwa: 'Plecy boczne przy kominie', dl: h, szer: k.d })
+    }
+  }
   // wyspę widać z każdej strony, więc z tyłu dostaje panel z płyty frontowej
   if (m.sciana === WYSPA) plyta('Panel tylny wyspy', 0, 0, -tf, m.w, m.h, tf, usl, 'dookoła', { dekor: df })
 
@@ -303,21 +330,25 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
   }
 
   /* ---------- wnętrze ---------- */
-  const dlProw = Math.max(250, Math.floor((gl - 40) / 50) * 50)
+  const poczatki: { zb: number; np: number; nd: number }[] = []
   for (const q of kom) {
     const { komora: k, sekcja: s, y0 } = q
     const x0 = luzem ? 2 : q.x0, x1 = luzem ? m.w - 2 : q.x1
     const swobodna = k.typ === 'polki' || k.typ === 'puste'
     const y1 = luzem ? m.h - 2 : pr && !swobodna ? Math.min(q.y1, najnizej(x0, x1) - tc) : q.y1
+    // przed kominem wnętrze jest płytsze: liczymy je jak w płytszej szafce i odsuwamy od ściany
+    const zb = swobodna ? 0 : zKomina(x0, x1), gl = glCaly - zb
+    const dlProw = Math.max(200, Math.floor((gl - 40) / 50) * 50)
+    poczatki.push({ zb, np: b.plyty.length, nd: b.detale.length })
     const w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
-    if (q.ki > 0) { const z = podSkosem(x0, x1, y0); if (z) plyta('Półka stała', z[0], y0 - t, 3, z[1] - z[0], t, gl - 3, 'x') }
+    if (q.ki > 0) { const z = podSkosem(x0, x1, y0); if (z) pozioma('Półka stała', z[0], y0 - t, 3, z[1] - z[0], glCaly) }
     if (h < 60) continue
     let nr = 0
     const wysuwSrodka = () => ruch({ typ: 'wysuw', dz: Math.min(dlProw, 420) * (0.75 - 0.4 * (nr++ % 3) / 2), po: true })
 
     switch (k.typ) {
       case 'polki':
-        for (let i = 1; i <= k.n; i++) { const yp = y0 + (h + t) * (i / (k.n + 1)) - t, z = podSkosem(x0 + 1, x1 - 1, yp + t); if (z) plyta('Półka', z[0], yp, 8, z[1] - z[0], t, gl - 28, 'x') }
+        for (let i = 1; i <= k.n; i++) { const yp = y0 + (h + t) * (i / (k.n + 1)) - t, z = podSkosem(x0 + 1, x1 - 1, yp + t); if (z) pozioma('Półka', z[0], yp, 8, z[1] - z[0], glCaly - 20) }
         if (k.n) okucie('Podpórka półki', 4 * k.n)
         break
 
@@ -384,7 +415,7 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
 
       case 'pranie': {
         const r = frontWysuwany(q, q.fy0, q.fy1, Math.min(gl, 400) * 0.7, 'Front kosza na pranie')
-        pojemnik(cx, y0 + 25, m.d / 2 + 5, w - 50, Math.min(h - 80, 620), m.d - 50, r, 'tkanina')
+        pojemnik(cx, y0 + 25, (m.d + zb) / 2 + 5, w - 50, Math.min(h - 80, 620), gl - 50, r, 'tkanina')
         okucie('Kosz na pranie, wysuwany')
         break
       }
@@ -561,13 +592,18 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
       }
     }
 
+    const { np, nd } = poczatki[poczatki.length - 1]
+    // te akcesoria liczą położenie od pleców, reszta od frontu
+    if (zb && (['ociekarka', 'wino', 'okap', 'drazek', 'pantograf', 'spodnie', 'kosze', 'buty', 'wieszaki'].includes(k.typ) || (k.typ === 'szuflady' && !wlasnyFront(m, k)))) {
+      for (const e of [...b.plyty.slice(np), ...b.detale.slice(nd)]) if (!e.front && !/^Półka stała/.test('nazwa' in e ? e.nazwa : '')) e.z += zb
+    }
     if (q.ki === s.komory.length - 1 && s.naWierzchu) naWierzchu(q)
   }
 
   /* ---------- oświetlenie ---------- */
   if (m.led) {
     if (m.y > 900) box('led', m.w / 2, m.cokol - 3, m.d - 60, m.w - 60, 5, 12)
-    else for (const q of sekX) box('led', (q.x0 + q.x1) / 2, najnizej(q.x0, q.x1) - tc - 3, gl - 40, q.sekcja.w - 20, 5, 12)
+    else for (const q of sekX) box('led', (q.x0 + q.x1) / 2, najnizej(q.x0, q.x1) - tc - 3, glCaly - 40, q.sekcja.w - 20, 5, 12)
     okucie('Taśma LED z profilem', Math.round((m.y > 900 ? m.w : m.sekcje.reduce((a, s) => a + s.w, 0)) / 100) / 10, 'm')
     okucie('Zasilacz LED z włącznikiem')
   }
@@ -714,7 +750,7 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
       const dl = Math.min(h - 200, [760, 820, 700, 900, 780][i % 5])
       if (dl < 250) continue
       pret('drut', x, y - 18, z, 4, 70, 'y', r)
-      box(mats[i % 5], x, y - 60 - dl / 2, z, 26, dl, Math.min(430, gl - 90), r)
+      box(mats[i % 5], x, y - 60 - dl / 2, z, 26, dl, Math.min(430, glCaly - 90), r)
     }
   }
   function naWierzchu(q: PolozenieKomory) {
@@ -786,6 +822,7 @@ export function blaty(p: Projekt): Blat[] {
       const wyc = m.rog ? [] : polozenia(p, m).filter((q) => q.ki === 0 && q.sekcja.naWierzchu === 'zlew').map((q) => {
         const c = wycieciaZlewu(q); return { ...c, x0: c.x0 + m.x, x1: c.x1 + m.x }
       })
+      for (const k of wneki(p, m)) wyc.push({ x0: k.x0 + m.x, x1: k.x1 + m.x, z0: 0, z1: k.d })
       const ost = wynik.at(-1)
       if (ost && ost.sciana === s && Math.abs(ost.x1 - x) < 2 && ost.y === y && ost.d === d && ost.dekor === dek) {
         ost.x1 = x + w; ost.wyciecia.push(...wyc); ost.moduly.push(m.id)
@@ -826,9 +863,9 @@ export function formatki(p: Projekt): Formatka[] {
     for (const e of b.plyty) {
       if (e.gotowe) continue
       const wym: Record<Os, number> = { x: e.sx, y: e.sy, z: e.sz }
-      const dl = Math.round(wym[e.usl])
+      const dl = Math.round(e.ciecie?.[0] ?? wym[e.usl])
       const inne = (['x', 'y', 'z'] as Os[]).filter((o) => o !== e.usl).map((o) => wym[o]).sort((a, b) => b - a)
-      const szer = Math.round(inne[0]), g = inne[1]
+      const szer = Math.round(e.ciecie?.[1] ?? inne[0]), g = e.ciecie ? e.sy : inne[1]
       const klucz = [e.dekor, g, dl, szer, e.nazwa, e.okl].join('|')
       const f = mapa.get(klucz)
       if (f) { f.ile++; f.nr.add(nr) } else mapa.set(klucz, { dekor: e.dekor, grubosc: g, dl, szer, ile: 1, nazwa: e.nazwa, okl: e.okl, szafki: '', nr: new Set([nr]) })

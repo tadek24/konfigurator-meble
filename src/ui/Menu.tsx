@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ELEMENTY } from '../model/katalog'
 import { kontrola, type Uwaga } from '../model/kontrola'
 import type { Projekt, TypElementu } from '../model/typy'
-import { dodajWyspe, nazwySciany, nowyElement, scianyPokoju, ustawSkos, wolneKonce, WYSPA, type Blad } from '../model/uklad'
+import { dodajWyspe, nazwySciany, nowyElement, scianyPokoju, opisDopasowania, skosZDopasowaniem, wolneKonce, WYSPA, type Blad } from '../model/uklad'
 import { pobierz, powiedz, ustaw, zmien } from '../store'
 
 /** Przycisk z rozwijaną listą. Zamyka się po wyborze, kliknięciu obok i po Esc. */
@@ -43,12 +43,22 @@ function wstawSkos() {
   const s = pobierz(), p = s.projekt!
   const wolne = wolneKonce(p).filter((k) => !p.skosy.some((q) => q.sciana === k.sciana && q.strona === k.strona)).sort((a, b) => Number(b.sciana === s.sciana) - Number(a.sciana === s.sciana))
   if (!wolne.length) return powiedz('Skosy są już z obu stron. Ich wymiary zmienisz w zakładce Układ.')
-  for (const k of wolne) {
-    let ok = false
-    zmien((q) => { ok = ustawSkos(q, k, { h: 1000, w: Math.min(1500, Math.round(q.sciany[k.sciana] * 0.45)) }); return ok ? undefined : false }, false, { sciana: k.sciana, widok: 'rysunek', narzedzie: 'szafka', zakladka: 'uklad', modul: null, element: null, komora: null })
-    if (ok) return powiedz('Skos dodany. Dokładne wymiary i stronę ustawisz w zakładce Układ, w części Skosy.')
-  }
-  powiedz('Na końcu ściany stoi coś, co nie zmieści się pod skosem: szafka z blatem, narożna, z drzwiami przesuwnymi albo okno. Odsuń to i spróbuj ponownie.')
+  for (const k of wolne) if (zastosujSkos(k, { h: 1000, w: Math.min(1500, Math.round(p.sciany[k.sciana] * 0.45)) }, true, undefined, true)) return
+  powiedz('Pod skosem nie zmieści się to, co stoi na końcu ściany: szafka narożna, okno albo drzwi. Odsuń to i spróbuj ponownie.')
+}
+
+/** Ustawia skos i od razu dopasowuje do niego meble. `zamiast` to strona, z której skos znika. */
+export function zastosujSkos(gdzie: { sciana: number; strona: 'lewy' | 'prawy' }, z: { h: number; w: number }, pokaz: boolean, zamiast?: { sciana: number; strona: 'lewy' | 'prawy' }, cicho = false): boolean {
+  let zmiany: string[] | null = null
+  zmien((q) => {
+    if (zamiast) q.skosy = q.skosy.filter((s) => s.sciana !== zamiast.sciana || s.strona !== zamiast.strona)
+    zmiany = skosZDopasowaniem(q, gdzie, z)
+    return zmiany ? undefined : false
+  }, false, pokaz ? { sciana: gdzie.sciana, widok: 'rysunek', narzedzie: 'szafka', zakladka: 'uklad', modul: null, element: null, komora: null } : {})
+  const w = zmiany as string[] | null
+  if (w) { if (w.length || pokaz) powiedz(opisDopasowania(w) || 'Skos dodany. Złap żółte koło na jego końcu i przeciągnij tam, gdzie ma być.') }
+  else if (!cicho) powiedz('Przy takim skosie coś się nie mieści: szafka narożna, okno albo drzwi. Odsuń to i spróbuj ponownie.')
+  return !!w
 }
 
 export function wstawWyspe() {

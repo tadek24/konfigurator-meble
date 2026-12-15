@@ -97,6 +97,8 @@ button:disabled { cursor: default; opacity: .38; }
 .menu-uwag li:first-child { border-top: 0; }
 .menu-uwag .link { margin: 5px 16px 0 0; }
 .bez-uwag { padding: 10px 0; }
+.podpis-3d { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); font-size: 14px; color: #465054; white-space: nowrap; pointer-events: none; }
+.elementy { font-size: 15px; color: var(--tekst2); display: grid; gap: 5px; }
 .lupa { position: absolute; right: 12px; bottom: 14px; display: flex; background: var(--papier); border-radius: 4px; padding: 3px; }
 .podpowiedz { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(360px, 74%); pointer-events: none; }
 .podpowiedz p { color: #414b4f; }
@@ -303,7 +305,7 @@ td { padding: 7px 12px 7px 0; border-top: 1px solid var(--linia); vertical-align
 .elewacja .numer { fill: var(--miarka); stroke: none; }
 .elewacja .numer-t { font-weight: 800; font-size: 80px; }
 
-@media (max-width: 1420px) { .narzedzia { left: 12px; transform: none; } }
+@media (max-width: 1420px) { .narzedzia { left: 12px; transform: none; } .podpis-3d { left: 16px; transform: none; } }
 @media (max-width: 1240px) { .narzedzia > button:not([aria-pressed=true]) { font-size: 0; gap: 0; padding: 0 10px; } }
 
 /* ---------- telefon i tablet ---------- */
@@ -327,6 +329,7 @@ td { padding: 7px 12px 7px 0; border-top: 1px solid var(--linia); vertical-align
   .menu-elementow .rozwijane-tresc { right: auto; left: -80px; }
   .komunikat-miejsce { right: 0; bottom: calc(46dvh + 66px); }
   .wskazowka { font-size: 14px; }
+  .podpis-3d { left: 74px; right: 74px; bottom: 20px; transform: none; text-align: center; white-space: normal; line-height: 1.2; }
   .podpowiedz b { font-size: 21px; }
   .podpowiedz { left: 54%; width: 62%; }
   .podpowiedz p { font-size: 15px; line-height: 1.3; }

@@ -235,9 +235,10 @@ export function ustawDuchy(b: Bryla, tak: boolean) {
 export function siatkaBlatu(b: Blat): THREE.Mesh {
   const z = new Zbieracz()
   const ziarno = ziarnoZ(b.moduly[0])
-  const kaw = (x0: number, x1: number, z0: number, z1: number) => x1 - x0 > 0.5 && z.box(x0, b.y, z0, x1 - x0, BLAT, z1 - z0, 'x', ziarno)
+  const kaw = (x0: number, x1: number, z0: number, z1: number) => x1 - x0 > 0.5 && z1 - z0 > 0.5 && z.box(x0, b.y, z0, x1 - x0, BLAT, z1 - z0, 'x', ziarno)
   let x = b.x0
   for (const w of [...b.wyciecia].sort((p, q) => p.x0 - q.x0)) {
+    if (w.x0 < x - 0.5) continue // dwa wycięcia w tym samym miejscu, ostrzega o tym kontrola projektu
     kaw(x, w.x0, b.z0, b.d); kaw(w.x0, w.x1, b.z0, w.z0); kaw(w.x0, w.x1, w.z1, b.d); x = w.x1
   }
   kaw(x, b.x1, b.z0, b.d)
