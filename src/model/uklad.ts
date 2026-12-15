@@ -1,6 +1,6 @@
 import { dekor, gruboscPlyty } from './dekory'
 import { elem, naW, wyp } from './katalog'
-import type { ElementSciany, Komora, Modul, Projekt, Rog, Sekcja, Skos, TypElementu, TypNaWierzchu, TypWnetrza } from './typy'
+import type { ElementSciany, Komora, Modul, Projekt, Rog, Sekcja, Skos, StronaSkosu, WymiarySkosu, TypElementu, TypNaWierzchu, TypWnetrza } from './typy'
 
 let licznik = 0
 export const nowyId = () => Date.now().toString(36).slice(-5) + (licznik++).toString(36) + Math.random().toString(36).slice(2, 5)
@@ -122,7 +122,7 @@ export const LUZ_SKOSU = 5
 /** najniższy bok szafki pod skosem, licząc od wieńca dolnego */
 const MIN_BOK = 120
 /** Końce ścian, które nie są rogiem pomieszczenia, więc może przy nich być skos. */
-export const wolneKonce = (p: Projekt): Pick<Skos, 'sciana' | 'strona'>[] =>
+export const wolneKonce = (p: Projekt): StronaSkosu[] =>
   p.uklad === 'prosta' ? [{ sciana: 0, strona: 'lewy' }, { sciana: 0, strona: 'prawy' }]
     : p.uklad === 'L' ? [{ sciana: 1, strona: 'lewy' }, { sciana: 0, strona: 'prawy' }]
       : [{ sciana: 1, strona: 'lewy' }, { sciana: 2, strona: 'prawy' }]
@@ -133,12 +133,12 @@ export function sufit(p: Projekt, sciana: number, x: number) {
   let v = H
   for (const s of p.skosy) if (s.sciana === sciana) {
     const d = s.strona === 'lewy' ? x : p.sciany[sciana] - x
-    if (d < s.w) v = Math.min(v, s.h + ((H - s.h) * Math.max(0, d)) / s.w)
+    if (d < s.od + s.w) v = Math.min(v, s.h + ((H - s.h) * Math.max(0, d - s.od)) / s.w)
   }
   return v
 }
 /** Miejsca, w których sufit się załamuje. */
-export const zalamania = (p: Projekt, sciana: number) => p.skosy.filter((s) => s.sciana === sciana).map((s) => (s.strona === 'lewy' ? s.w : p.sciany[sciana] - s.w))
+export const zalamania = (p: Projekt, sciana: number) => p.skosy.filter((s) => s.sciana === sciana).flatMap((s) => [s.od, s.od + s.w].filter((d) => d > 0).map((d) => (s.strona === 'lewy' ? d : p.sciany[sciana] - d)))
 
 export type Profil = [number, number][]
 /** Górna krawędź szafki jako łamana w jej układzie, albo null, gdy skos jej nie dotyka. */
@@ -149,7 +149,7 @@ export function profil(p: Projekt, m: Modul): Profil | null {
   const xs = new Set([0, m.w, ...zalamania(p, m.sciana).map((x) => x - m.x)])
   for (const s of p.skosy) if (s.sciana === m.sciana) {
     // tu skos schodzi poniżej wysokości szafki
-    const d = ((m.h + m.y + LUZ_SKOSU - s.h) * s.w) / (wysokoscSciany(p, m.sciana) - s.h)
+    const d = s.od + ((m.h + m.y + LUZ_SKOSU - s.h) * s.w) / (wysokoscSciany(p, m.sciana) - s.h)
     xs.add((s.strona === 'lewy' ? d : p.sciany[m.sciana] - d) - m.x)
   }
   return [...xs].filter((x) => x >= 0 && x <= m.w).sort((a, b) => a - b).map((x): [number, number] => [x, g(x)])
@@ -180,22 +180,25 @@ function podSufitem(p: Projekt, m: Modul) {
   return !pr || Math.min(pr[0][1], pr[pr.length - 1][1]) - m.cokol >= MIN_BOK
 }
 
-/** Gdzie skos przecina poziom `y`, licząc od krawędzi ściany. */
-const przeciecie = (p: Projekt, s: Skos, y: number) => Math.min(s.w, Math.max(0, ((y + LUZ_SKOSU - s.h) * s.w) / (wysokoscSciany(p, s.sciana) - s.h)))
+/** Gdzie przedłużona linia skosu przecina poziom `y`, licząc od krawędzi ściany. */
+const przeciecie = (p: Projekt, s: Skos, y: number) => s.od + ((y + LUZ_SKOSU - s.h) * s.w) / (wysokoscSciany(p, s.sciana) - s.h)
 /** Blat szafki docięty do skosu: pełny odcinek i kliny na ściętych końcach. Null, gdy nic z niego nie zostaje. */
 export function blatPodSkosem(p: Projekt, m: Modul, x: number, w: number, sciana: number): { x0: number; x1: number; kliny: [number, number][][] } | null {
   let x0 = x, x1 = x + w
   const y = m.y + m.h, W = p.sciany[sciana]
   const kliny: [number, number][][] = []
   for (const s of p.skosy) if (s.sciana === sciana) {
-    const dol = przeciecie(p, s, y), gora = przeciecie(p, s, y + BLAT)
+    if (s.h >= y + BLAT + LUZ_SKOSU) continue
+    if (y + BLAT + LUZ_SKOSU > wysokoscSciany(p, sciana)) return null
+    // klin zaczyna się najwcześniej tam, gdzie kończy się niski, płaski odcinek
+    const dol = przeciecie(p, s, y), gora = przeciecie(p, s, y + BLAT), pocz = Math.max(dol, s.od)
     if (s.strona === 'lewy' && gora > x0) {
-      const a = Math.max(x, dol)
+      const a = Math.max(x, pocz)
       if (gora - a > 1) kliny.push([[a, y], [gora, y], [gora, y + BLAT], ...(a > dol ? [[a, y + (BLAT * (a - dol)) / (gora - dol)] as [number, number]] : [])])
       x0 = gora
     }
     if (s.strona === 'prawy' && W - gora < x1) {
-      const a = Math.min(x + w, W - dol)
+      const a = Math.min(x + w, W - pocz)
       if (a - (W - gora) > 1) kliny.push([[W - gora, y], [a, y], ...(a < W - dol ? [[a, y + (BLAT * (W - dol - a)) / (gora - dol)] as [number, number]] : []), [W - gora, y + BLAT]])
       x1 = W - gora
     }
@@ -330,7 +333,7 @@ export function zmienSciane(p: Projekt, i: number, v: number): boolean {
   return wszystkoSieMiesci(p)
 }
 
-const skosyZaDlugie = (p: Projekt) => [0, 1, 2].some((i) => p.skosy.filter((s) => s.sciana === i).reduce((a, s) => a + s.w, 0) > p.sciany[i])
+const skosyZaDlugie = (p: Projekt) => [0, 1, 2].some((i) => p.skosy.filter((s) => s.sciana === i).reduce((a, s) => a + s.od + s.w, 0) > p.sciany[i] + 1)
 
 /** Wolne miejsce najbliżej podanego x, z tych, które przylegają do sąsiadów. */
 export function najblizszeWolne(p: Projekt, sciana: number, x: number, w: number, bez: string, gl: number, wolne: (x: number) => boolean, zasieg = 900): number | null {
@@ -380,13 +383,17 @@ function dopasujDoSkosow(p: Projekt): string[] | null {
 }
 
 /** Dodaje albo zmienia skos i dopasowuje do niego meble. Zwraca opis zmian, a null, gdy coś się nie zmieści. */
-export function skosZDopasowaniem(p: Projekt, gdzie: Pick<Skos, 'sciana' | 'strona'>, z: { h: number; w: number }): string[] | null {
-  p.skosy = [...p.skosy.filter((s) => s.sciana !== gdzie.sciana || s.strona !== gdzie.strona), { sciana: gdzie.sciana, strona: gdzie.strona, h: z.h, w: z.w }]
+export function skosZDopasowaniem(p: Projekt, gdzie: StronaSkosu, z: WymiarySkosu): string[] | null {
+  p.skosy = [...p.skosy.filter((s) => s.sciana !== gdzie.sciana || s.strona !== gdzie.strona), { sciana: gdzie.sciana, strona: gdzie.strona, h: z.h, w: z.w, od: z.od }]
   // dwa skosy na jednej ścianie dzielą się miejscem: ustawiany ma pierwszeństwo
   const drugi = p.skosy.find((s) => s.sciana === gdzie.sciana && s.strona !== gdzie.strona)
-  if (drugi && drugi.w + z.w > p.sciany[gdzie.sciana]) {
-    drugi.w = Math.max(200, p.sciany[gdzie.sciana] - z.w)
-    p.skosy[p.skosy.length - 1].w = p.sciany[gdzie.sciana] - drugi.w
+  const nowy = p.skosy[p.skosy.length - 1], W = p.sciany[gdzie.sciana], min = drugi ? 200 : 0
+  nowy.w = Math.min(nowy.w, W - min)
+  nowy.od = Math.max(0, Math.min(nowy.od, W - min - nowy.w))
+  if (drugi) {
+    const zostaje = W - nowy.od - nowy.w
+    drugi.od = Math.max(0, Math.min(drugi.od, zostaje - drugi.w))
+    drugi.w = Math.min(drugi.w, zostaje)
   }
   przeliczWszystko(p)
   const zmiany = dopasujDoSkosow(p)
@@ -395,7 +402,7 @@ export function skosZDopasowaniem(p: Projekt, gdzie: Pick<Skos, 'sciana' | 'stro
 export const opisDopasowania = (z: string[]) => { const t = [...new Set(z)].join(', '); return t ? `${t[0].toUpperCase()}${t.slice(1)}.` : '' }
 
 /** Dodaje, zmienia albo (null) usuwa skos. */
-export function ustawSkos(p: Projekt, gdzie: Pick<Skos, 'sciana' | 'strona'>, z: { h: number; w: number } | null): boolean {
+export function ustawSkos(p: Projekt, gdzie: StronaSkosu, z: WymiarySkosu | null): boolean {
   p.skosy = p.skosy.filter((s) => s.sciana !== gdzie.sciana || s.strona !== gdzie.strona)
   if (z) p.skosy.push({ ...gdzie, ...z })
   if (skosyZaDlugie(p)) return false
@@ -897,4 +904,19 @@ export function dodajWyspe(p: Projekt): Blad | null {
     }
   }
   return { tekst: 'W tym pomieszczeniu nie ma miejsca na wyspę z wygodnym przejściem. Poszerz ścianę główną albo zmień układ.' }
+}
+
+/** Nazwa końca ściany, przy którym jest skos. */
+export const nazwaKonca = (p: Projekt, g: StronaSkosu) => p.uklad === 'prosta' ? (g.strona === 'lewy' ? 'z lewej' : 'z prawej') : nazwySciany[g.sciana].toLowerCase()
+export const domyslnySkos = (p: Projekt, g: StronaSkosu): WymiarySkosu => {
+  const drugi = p.skosy.find((s) => s.sciana === g.sciana && s.strona !== g.strona)
+  return { h: 1000, w: Math.max(300, Math.min(1500, Math.round((p.sciany[g.sciana] * 0.45) / 10) * 10, drugi ? p.sciany[g.sciana] - drugi.od - drugi.w : Infinity)), od: 0 }
+}
+/** Przesuwa całą linię skosu w poziomie o `dx` w głąb ściany (ujemne: ku krawędzi). Za krawędzią linia jest ucinana. */
+export function przesunSkos(p: Projekt, s: Skos, dx: number): WymiarySkosu {
+  const W = p.sciany[s.sciana], H = wysokoscSciany(p, s.sciana)
+  const od = Math.round(Math.min(W - s.w, s.od + dx) / 10) * 10
+  if (od >= 0) return { h: s.h, w: s.w, od }
+  const w = Math.max(200, s.w + od), uciete = s.w - w
+  return { h: Math.min(H - 100, Math.round((s.h + ((H - s.h) * uciete) / s.w) / 10) * 10), w, od: 0 }
 }

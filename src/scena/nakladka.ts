@@ -9,7 +9,7 @@ export interface Nakladka {
   widoczna: boolean
   rysowany: Prost | null
   ciagnieSciane: number | null
-  ciagnieSkos: { nr: number; co: 'h' | 'w' } | null
+  ciagnieSkos: { nr: number; co: UchwytSkosu } | null
   podniesione: boolean
   kursor: { x: number; y: number } | null
   ciecie: { sciana: number; modul: string; sekcja: string; komora: string; x: number; y: number; a: [number, number, number, number]; wym: [number, number]; pion: boolean } | null
@@ -19,9 +19,14 @@ export interface Nakladka {
 /** Uchwyty skosu: na rysunku zawsze, w 3D tylko przy otwartej zakładce Układ, żeby nie zasłaniały mebli. */
 export const skosyDoEdycji = (s: Stan) => s.widok === 'rysunek' ? s.narzedzie === 'szafka' : s.zakladka === 'uklad' && !s.modul && !s.element
 /** Punkty do ciągnięcia, w układzie ściany. */
-export const koncowkiSkosu = (p: Projekt, k: Skos): { h: [number, number]; w: [number, number] } => {
+/** h: dolny koniec, w: górny koniec, x: środek do przesuwania całości */
+export type UchwytSkosu = 'h' | 'w' | 'x'
+/** Odsunięcie krzyżyka „usuń” od środka skosu, w pikselach. */
+export const KRZYZYK = [0, -42] as const
+export const koncowkiSkosu = (p: Projekt, k: Skos): Record<UchwytSkosu, [number, number]> => {
   const W = p.sciany[k.sciana], l = k.strona === 'lewy'
-  return { h: [l ? 0 : W, k.h], w: [l ? k.w : W - k.w, p.wysokosc] }
+  const x = (d: number) => (l ? d : W - d)
+  return { h: [x(k.od), k.h], w: [x(k.od + k.w), p.wysokosc], x: [x(k.od + k.w / 2), (k.h + p.wysokosc) / 2] }
 }
 
 const ZOLTY = '#ffcb1f', GRAFIT = '#23282b', CZERWONY = '#c4261d'
@@ -46,6 +51,14 @@ export function rysujNakladke(g: CanvasRenderingContext2D, n: Nakladka) {
       g.fillStyle = ZOLTY; g.fill(); g.strokeStyle = GRAFIT; g.lineWidth = 2; g.stroke()
       if (n.stan.widok === '3d' || akt) napis(g, String(k[co]), x, y - 24, { tlo: '#fff', rozm: 14 })
     }
+    // środek: strzałka w lewo i w prawo, nad nią krzyżyk do usuwania
+    const [x, y] = n.rzut(k.sciana, ...u.x), akt = n.ciagnieSkos?.nr === nr && n.ciagnieSkos.co === 'x'
+    g.beginPath(); g.roundRect(x - 19, y - 12, 38, 24, 12); g.fillStyle = akt ? ZOLTY : '#fff'; g.fill(); g.strokeStyle = GRAFIT; g.lineWidth = 2; g.stroke()
+    g.beginPath(); g.moveTo(x - 11, y); g.lineTo(x + 11, y); g.moveTo(x - 6, y - 5); g.lineTo(x - 11, y); g.lineTo(x - 6, y + 5); g.moveTo(x + 6, y - 5); g.lineTo(x + 11, y); g.lineTo(x + 6, y + 5); g.stroke()
+    if (n.ciagnieSkos) return
+    const kx = x + KRZYZYK[0], ky = y + KRZYZYK[1]
+    g.beginPath(); g.arc(kx, ky, 12, 0, Math.PI * 2); g.fillStyle = CZERWONY; g.fill()
+    g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(kx - 4.5, ky - 4.5); g.lineTo(kx + 4.5, ky + 4.5); g.moveTo(kx + 4.5, ky - 4.5); g.lineTo(kx - 4.5, ky + 4.5); g.stroke()
   })
 }
 
@@ -143,12 +156,13 @@ function rysunek(g: CanvasRenderingContext2D, n: Nakladka) {
   }
   // skos: wysokość przy ścianie i długość w poziomie
   for (const s of p.skosy) if (s.sciana === sciana) {
-    const l = s.strona === 'lewy', a = l ? 0 : W - s.w, b = a + s.w
-    const [ax, ay] = rz(a, sufit(p, sciana, a)), [bx, by] = rz(b, sufit(p, sciana, b))
-    g.strokeStyle = CZERWONY; g.lineWidth = 2; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke()
+    const l = s.strona === 'lewy', x = (d: number) => (l ? d : W - d)
+    const [ex, ey] = rz(x(0), s.h), [ax, ay] = rz(x(s.od), s.h), [bx, by] = rz(x(s.od + s.w), H)
+    g.strokeStyle = CZERWONY; g.lineWidth = 2; g.beginPath(); g.moveTo(ex, ey); g.lineTo(ax, ay); g.lineTo(bx, by); g.stroke()
     const sx = rz(l ? 26 : W - 26, 0)[0]
-    wymiar(g, sx, y0, sx, l ? ay : by, String(s.h), CZERWONY, p.kolorSciany)
-    wymiar(g, ax, yg - 14, bx, yg - 14, String(s.w), CZERWONY)
+    wymiar(g, sx, y0, sx, ey, String(s.h), CZERWONY, p.kolorSciany)
+    wymiar(g, Math.min(ax, bx), yg - 14, Math.max(ax, bx), yg - 14, String(s.w), CZERWONY)
+    if (s.od > 0) wymiar(g, Math.min(ex, ax), yg - 14, Math.max(ex, ax), yg - 14, String(s.od), CZERWONY)
   }
   if (sciana === WYSPA) { g.strokeStyle = 'rgba(35,40,43,.3)'; g.setLineDash([6, 5]); g.lineWidth = 1.5; g.strokeRect(x0, yg, x1 - x0, y0 - yg); g.setLineDash([]) }
   // komin za szafkami: przerywany obrys, żeby było wiadomo, gdzie jest

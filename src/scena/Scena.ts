@@ -3,14 +3,15 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { blaty } from '../model/czesci'
 import type { ElementSciany, Modul, Projekt } from '../model/typy'
 import {
-  celeX, celeY, dodajNarozna, dosunRogi, granice, grubKorpusu, koliduje, kolidujeModul, elementPasuje, najblizszeWolne, narysowane, opisDopasowania, pelnaGlebokosc, skosZDopasowaniem, wyspaPasuje, obszar, polozenia, rogiProjektu, stronaRogu, zmienSciane, przeszkody, przelicz, przyciagnij, WYSOKOSC, WYSPA, profil, rzutWyspy, scianyPokoju, sufit, wysokoscSciany, zalamania, wneki, szafkaNarozna, wariantyRogu, tnijPion, tnijPoziom,
+  celeX, celeY, dodajNarozna, dosunRogi, granice, grubKorpusu, koliduje, kolidujeModul, elementPasuje, najblizszeWolne, narysowane, opisDopasowania, pelnaGlebokosc, przesunSkos, skosZDopasowaniem, wyspaPasuje, obszar, polozenia, rogiProjektu, stronaRogu, zmienSciane, przeszkody, przelicz, przyciagnij, WYSOKOSC, WYSPA, profil, rzutWyspy, scianyPokoju, sufit, wysokoscSciany, zalamania, wneki, szafkaNarozna, wariantyRogu, tnijPion, tnijPoziom,
   type Prost, type WariantRogu,
 } from '../model/uklad'
 import { pobierz, powiedz, punktHistorii, subskrybuj, ustaw, zmien, type Stan } from '../store'
+import { usunSkos } from '../skosy'
 import { bryla, otworz, siatkaBlatu, ustawDuchy, ustawSciane, zwolnij, type Bryla } from './budowa'
 import { poZdjeciu } from './materialy'
 import { scianaZOtworami, siatkaElementu, wyciagnij } from './element'
-import { koncowkiSkosu, rysujNakladke, skosyDoEdycji, type Nakladka } from './nakladka'
+import { KRZYZYK, koncowkiSkosu, rysujNakladke, skosyDoEdycji, type Nakladka, type UchwytSkosu } from './nakladka'
 
 const MM = 0.001
 interface Kamera { x: number; y: number; z: number; az: number; el: number; fov: number; /** widoczna wysokość w metrach */ zakres: number }
@@ -22,7 +23,7 @@ type Akcja =
   /** pz = odległość chwyconego punktu od ściany, potrzebna w 3D */
   | { typ: 'przenies'; id: string; dx: number; dy: number; przed: Projekt; ruszone: boolean; x: number; y: number; pz: number }
   | { typ: 'wyspa'; dx: number; dz: number; wys: number; przed: Projekt; ruszone: boolean }
-  | { typ: 'skos'; nr: number; co: 'h' | 'w'; przed: Projekt; ruszone: boolean; odmowa: boolean; opis: string }
+  | { typ: 'skos'; nr: number; co: UchwytSkosu; x0: number; przed: Projekt; ruszone: boolean; odmowa: boolean; opis: string }
   | { typ: 'rozmiar'; id: string; u: Uchwyt; przed: Projekt; ruszone: boolean }
   | { typ: 'sciana'; i: number; przed: Projekt; ruszone: boolean; odmowa: boolean }
   | { typ: 'szczypta'; d: number; x: number; y: number }
@@ -199,8 +200,10 @@ export class Scena {
       for (const e of el) g.add(siatkaElementu(e.typ === 'komin' ? { ...e, h: Math.min(e.h, sufit(p, i, e.x), sufit(p, i, e.x + e.w)) } : e, mat, G / MM))
       // połać dachu jako półprzezroczysta płyta nad zabudową
       for (const s of p.skosy) if (s.sciana === i) {
-        const a = s.strona === 'lewy' ? 0 : p.sciany[i] - s.w, b = a + s.w, ya = sufit(p, i, a), yb = sufit(p, i, b)
-        g.add(wyciagnij(this.matSkosu, [[a, ya], [b, yb], [b, yb + 40], [a, ya + 40]], 0, 900))
+const x = (d: number) => (s.strona === 'lewy' ? d : p.sciany[i] - d)
+        const a = x(s.od), b = x(s.od + s.w), H = p.wysokosc
+        g.add(wyciagnij(this.matSkosu, [[a, s.h], [b, H], [b, H + 40], [a, s.h + 40]], 0, 900))
+        if (s.od > 0) g.add(wyciagnij(this.matSkosu, [[x(0), s.h], [a, s.h], [a, s.h + 40], [x(0), s.h + 40]], 0, 900))
       }
       g.userData.sciana = i
       this.pokoj.add(g)
@@ -409,18 +412,24 @@ export class Scena {
     return null
   }
 
-  /** Koło na końcu skosu: 'h' zmienia wysokość przy ścianie, 'w' długość. */
-  private uchwytSkosu(e: PointerEvent): { nr: number; co: 'h' | 'w' } | null {
+  /** Co na skosie jest pod kursorem: końce, środek do przesuwania, sama linia albo krzyżyk. */
+  private uchwytSkosu(e: PointerEvent): { nr: number; co: UchwytSkosu | 'usun' } | null {
     const s = pobierz(), p = s.projekt!
     if (!skosyDoEdycji(s)) return null
-    const b = this.el.getBoundingClientRect(), tol = e.pointerType === 'touch' ? 26 : 15
-    for (const [nr, k] of p.skosy.entries()) {
-      if (s.widok === 'rysunek' && k.sciana !== s.sciana) continue
+    const r = this.el.getBoundingClientRect(), tol = e.pointerType === 'touch' ? 24 : 15
+    const mx = e.clientX - r.left, my = e.clientY - r.top
+    const widoczne = [...p.skosy.entries()].filter(([, k]) => s.widok === '3d' || k.sciana === s.sciana).map(([nr, k]) => {
       const u = koncowkiSkosu(p, k)
-      for (const co of ['h', 'w'] as const) {
-        const [x, y] = this.rzut(k.sciana, ...u[co])
-        if (Math.hypot(e.clientX - b.left - x, e.clientY - b.top - y) < tol) return { nr, co }
-      }
+      return { nr, h: this.rzut(k.sciana, ...u.h), w: this.rzut(k.sciana, ...u.w), x: this.rzut(k.sciana, ...u.x) }
+    })
+    for (const q of widoczne) {
+      if (Math.hypot(mx - q.x[0] - KRZYZYK[0], my - q.x[1] - KRZYZYK[1]) < tol) return { nr: q.nr, co: 'usun' }
+      for (const co of ['h', 'w', 'x'] as const) if (Math.hypot(mx - q[co][0], my - q[co][1]) < (co === 'x' ? tol + 5 : tol)) return { nr: q.nr, co }
+    }
+    // linia też się łapie, o ile kursor nie stoi na szafce
+    for (const q of widoczne) {
+      const dx = q.w[0] - q.h[0], dy = q.w[1] - q.h[1], t = ((mx - q.h[0]) * dx + (my - q.h[1]) * dy) / (dx * dx + dy * dy)
+      if (t > 0 && t < 1 && Math.hypot(mx - q.h[0] - t * dx, my - q.h[1] - t * dy) < 8 && !this.trafiony(e)) return { nr: q.nr, co: 'x' }
     }
     return null
   }
@@ -500,7 +509,8 @@ export class Scena {
     }
     if (e.button !== 0) { this.akcja = { typ: 'przesun', x: e.clientX, y: e.clientY, ruszone: false, klik: false }; return }
     const sk = this.uchwytSkosu(e)
-    if (sk) { this.akcja = { typ: 'skos', ...sk, przed: p, ruszone: false, odmowa: false, opis: '' }; this.odswiez(); return }
+    if (sk?.co === 'usun') { usunSkos(p.skosy[sk.nr]); return }
+    if (sk) { this.akcja = { typ: 'skos', nr: sk.nr, co: sk.co, x0: this.naScianie(e, p.skosy[sk.nr].sciana)?.x ?? 0, przed: p, ruszone: false, odmowa: false, opis: '' }; this.odswiez(); return }
     if (s.widok === '3d') {
       const akcja: Akcja = { typ: 'orbita', x: e.clientX, y: e.clientY, ruszone: false, klik: true }
       this.akcja = akcja
@@ -554,7 +564,7 @@ export class Scena {
         else if (s.narzedzie !== 'szafka') this.planujCiecie(e)
         else {
           const u = this.uchwytPod(e), sc = this.uchwytSciany(e), sk = this.uchwytSkosu(e)
-          this.el.style.cursor = sk ? (sk.co === 'h' ? 'ns-resize' : 'ew-resize') : sc !== null ? (sc === WYSOKOSC ? 'ns-resize' : 'ew-resize') : u ? (u.u === 'l' || u.u === 'p' ? 'ew-resize' : 'ns-resize') : this.trafiony(e) || this.trafionyElement(e) ? 'move' : 'crosshair'
+          this.el.style.cursor = sk ? (sk.co === 'usun' ? 'pointer' : sk.co === 'h' ? 'ns-resize' : 'ew-resize') : sc !== null ? (sc === WYSOKOSC ? 'ns-resize' : 'ew-resize') : u ? (u.u === 'l' || u.u === 'p' ? 'ew-resize' : 'ns-resize') : this.trafiony(e) || this.trafionyElement(e) ? 'move' : 'crosshair'
         }
         this.odswiez()
       } else if (e.pointerType !== 'touch') this.el.style.cursor = this.uchwytSkosu(e) ? 'pointer' : 'grab'
@@ -584,14 +594,12 @@ export class Scena {
       const k = a.przed.skosy[a.nr], l = this.naScianie(e, k.sciana)
       if (!l) return
       const W = a.przed.sciany[k.sciana]
-      const h = a.co === 'h' ? Math.round(Math.min(p.wysokosc - 100, Math.max(300, l.y)) / 10) * 10 : k.h
-      const w = a.co === 'w' ? Math.round(Math.min(W, Math.max(200, k.strona === 'lewy' ? l.x : W - l.x)) / 10) * 10 : k.w
+      const d = k.strona === 'lewy' ? l.x : W - l.x, dx = k.strona === 'lewy' ? l.x - a.x0 : a.x0 - l.x
+      const z = a.co === 'x' ? przesunSkos(a.przed, k, dx)
+        : a.co === 'h' ? { h: Math.round(Math.min(p.wysokosc - 100, Math.max(300, l.y)) / 10) * 10, w: k.w, od: k.od }
+          : { h: k.h, w: Math.round(Math.min(W - k.od, Math.max(200, d - k.od)) / 10) * 10, od: k.od }
       const pr = structuredClone(a.przed)
-      // dolne koło przeciągnięte na drugą połowę ściany przerzuca skos na drugi koniec
-      const odKrawedzi = k.strona === 'lewy' ? l.x : W - l.x
-      const naDrugi = a.co === 'h' && p.uklad === 'prosta' && odKrawedzi > W * 0.55 && a.przed.skosy.length === 1
-      if (naDrugi) pr.skosy = []
-      const zmiany = skosZDopasowaniem(pr, naDrugi ? { sciana: k.sciana, strona: k.strona === 'lewy' ? 'prawy' : 'lewy' } : k, { h, w })
+      const zmiany = skosZDopasowaniem(pr, k, z)
       a.odmowa = !zmiany
       if (!zmiany) return
       // kolejność skosów musi zostać, bo uchwyt pamięta numer

@@ -73,6 +73,7 @@ export function wczytaj(p: Projekt, widok: Widok = '3d') {
   // projekty zapisane w starszych wersjach
   p.elementy ??= []
   p.skosy ??= []
+  p.skosy.forEach((s) => { s.od ??= 0 })
   p.sciany[3] ??= 1800
   ustaw({ projekt: p, ekran: 'edytor', widok, narzedzie: 'szafka', zakladka: 'uklad', sciana: 0, modul: null, element: null, komora: null, otwarte: false, cofnij: [], ponow: [], komunikat: null })
 }

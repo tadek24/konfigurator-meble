@@ -78,8 +78,10 @@ export interface ElementSciany {
   d: number
 }
 
-/** Skos na wolnym końcu ściany: przy krawędzi ma wysokość h i dochodzi do pełnej po w milimetrach. */
-export interface Skos { sciana: number; strona: 'lewy' | 'prawy'; h: number; w: number }
+/** Skos na wolnym końcu ściany. Przez pierwsze `od` mm sufit jest na wysokości h, potem na długości w rośnie do pełnej. */
+export interface Skos { sciana: number; strona: 'lewy' | 'prawy'; h: number; w: number; od: number }
+export type StronaSkosu = Pick<Skos, 'sciana' | 'strona'>
+export type WymiarySkosu = Pick<Skos, 'h' | 'w' | 'od'>
 /** Środek wyspy w rzucie pomieszczenia (od lewego rogu i od ściany głównej). Jej długość to sciany[3]. */
 export interface Wyspa { x: number; z: number; obrot: 0 | 90 | 180 | 270; /** wysunięcie blatu z tyłu, na hokery */ nawis: number }
 

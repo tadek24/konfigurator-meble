@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEKORY, GRUPY, KOLEKCJE, WZORY, dekor, type Dekor } from '../model/dekory'
 import { ELEMENTY, KOLORY_OKUC, KOLORY_SCIAN, NA_WIERZCHU, UCHWYTY, WYPOSAZENIE, elem, naW, odmien, wyp } from '../model/katalog'
 import { SZABLONY, zSzablonu, nowyProjekt, zastosujSzablon } from '../model/szablony'
-import type { ElementSciany, Komora, Modul, Projekt, Rola, Sekcja, TypFrontu, TypNaWierzchu, TypWnetrza, Uklad, Wykonczenie } from '../model/typy'
+import type { StronaSkosu, WymiarySkosu, ElementSciany, Komora, Modul, Projekt, Rola, Sekcja, TypFrontu, TypNaWierzchu, TypWnetrza, Uklad, Wykonczenie } from '../model/typy'
 import {
-  BLAT, NAZWY_WARIANTU, WYSOKOSC, WYSPA, dodajNarozna, ustawSkos, wolneKonce, wysokoscSciany, wyspaPasuje, dosunRogi, elementPasuje, granice, kolidujeModul, komora, minRamie, rogSzafki, rogiProjektu, szafkaZProstokata, wariantyRogu, wszystkoSieMiesci, zamienNaNarozna, zmienSciane, nazwySciany, nowyId, ostrzezenia, plytaModulu, podzielKomore, podzielSekcje, przelicz, scianyProjektu, sekcja, sprawdz,
+  BLAT, NAZWY_WARIANTU, WYSOKOSC, WYSPA, dodajNarozna, nazwaKonca, wolneKonce, wysokoscSciany, wyspaPasuje, dosunRogi, elementPasuje, granice, kolidujeModul, komora, minRamie, rogSzafki, rogiProjektu, szafkaZProstokata, wariantyRogu, wszystkoSieMiesci, zamienNaNarozna, zmienSciane, nazwySciany, nowyId, ostrzezenia, plytaModulu, podzielKomore, podzielSekcje, przelicz, scianyProjektu, sekcja, sprawdz,
   sprawdzWierzch, wlasnyFront, wolneMiejsce, wstaw, type Blad,
 } from '../model/uklad'
 import { miniatura, obrazAkcesorium } from '../scena/miniatury'
 import { pobierz, powiedz, punktHistorii, useStan, ustaw, zmien, zmienModul } from '../store'
-import { wstawElement, wstawWyspe, zastosujSkos } from './Menu'
+import { dodajSkos, pokazSkos, usunSkos, zastosujSkos } from '../skosy'
+import { wstawElement, wstawWyspe } from './Menu'
 import { Rzut } from './Rzut'
 import { Schemat } from './Schemat'
 import { Licznik, Pole, Probka, Przelacznik, Wybor } from './wspolne'
@@ -114,6 +115,7 @@ function UkladPomieszczenia({ p }: { p: Projekt }) {
       ))}</ul>}
       <h2>Skosy</h2>
       {wolneKonce(p).map((g) => <PoleSkosu key={g.sciana + g.strona} p={p} g={g} />)}
+      {p.skosy.length > 0 && <p className="dopisek">Na rysunku strzałka przesuwa skos w lewo i w prawo, żółte koła zmieniają jego wysokość i długość, a czerwony krzyżyk go usuwa.</p>}
       {(p.kategoria === 'kuchnia' || p.kategoria === 'szafa' || p.wyspa) && <PanelWyspy p={p} />}
       {rogiProjektu(p).length > 0 && (
         <>
@@ -138,23 +140,25 @@ function UkladPomieszczenia({ p }: { p: Projekt }) {
   )
 }
 
-function PoleSkosu({ p, g }: { p: Projekt; g: ReturnType<typeof wolneKonce>[number] }) {
+function PoleSkosu({ p, g }: { p: Projekt; g: StronaSkosu }) {
   const s = p.skosy.find((q) => q.sciana === g.sciana && q.strona === g.strona)
-  const nazwa = p.uklad === 'prosta' ? (g.strona === 'lewy' ? 'Z lewej strony' : 'Z prawej strony') : `${nazwySciany[g.sciana]}, od ${g.strona === 'lewy' ? 'lewej' : 'prawej'}`
-  const zm = (z: { h: number; w: number } | null) => {
-    if (!z) { zmien((q) => { ustawSkos(q, g, null) }); return }
-    zastosujSkos(g, z, !s)
-  }
+  const W = p.sciany[g.sciana]
+  const nazwa = p.uklad === 'prosta' ? `Skos ${nazwaKonca(p, g)}` : `Skos: ${nazwaKonca(p, g)}`
+  if (!s) return <div className="skos"><div className="skos-glowa"><span>{nazwa}</span><button className="przycisk" onClick={() => dodajSkos(g)}>Dodaj</button></div></div>
+  const zm = (z: Partial<WymiarySkosu>) => zastosujSkos(g, { ...s, ...z }, false)
   const druga = wolneKonce(p).find((k) => (k.sciana !== g.sciana || k.strona !== g.strona) && !p.skosy.some((q) => q.sciana === k.sciana && q.strona === k.strona))
   return (
-    <div className="skos">
-      <Przelacznik nazwa={nazwa} wl={!!s} onZmiana={(v) => zm(v ? { h: 1000, w: Math.min(1500, Math.round(p.sciany[g.sciana] * 0.45)) } : null)} />
-      {s && <div className="pola dwa">
-        <Pole nazwa="Wysokość przy ścianie" wartosc={s.h} min={300} max={p.wysokosc - 100} onZmiana={(h) => zm({ ...s, h })} />
-        <Pole nazwa="Długość skosu w poziomie" wartosc={s.w} min={200} max={p.sciany[g.sciana]} onZmiana={(w) => zm({ ...s, w })} />
-      </div>}
-      {s && druga && <button className="przycisk" onClick={() => zastosujSkos(druga, { h: s.h, w: Math.min(s.w, p.sciany[druga.sciana]) }, true, g)}>{p.uklad === 'prosta' ? `Przenieś skos na ${druga.strona === 'lewy' ? 'lewą' : 'prawą'} stronę` : `Przenieś skos: ${nazwySciany[druga.sciana].toLowerCase()}`}</button>}
-      {s && <p className="dopisek">Na rysunku możesz złapać żółte koła i przeciągnąć skos{p.uklad === 'prosta' ? ', także na drugą stronę' : ''}. Szafki zostają na miejscu i docinają się do niego.</p>}
+    <div className="skos jest">
+      <div className="skos-glowa"><b>{nazwa}</b><button className="przycisk grozny" onClick={() => usunSkos(g)}>Usuń</button></div>
+      <div className="pola">
+        <Pole nazwa="Wysokość" wartosc={s.h} min={300} max={p.wysokosc - 100} onZmiana={(h) => zm({ h })} />
+        <Pole nazwa="Długość" wartosc={s.w} min={200} max={W - s.od} onZmiana={(w) => zm({ w })} />
+        <Pole nazwa="Od ściany" wartosc={s.od} min={0} max={W - s.w} onZmiana={(od) => zm({ od })} />
+      </div>
+      <p className="dopisek">
+        <button className="link" onClick={() => pokazSkos(g)}>Pokaż na rysunku</button>
+        {druga && <button className="link" onClick={() => zastosujSkos(druga, { h: s.h, w: s.w, od: s.od }, true, g)}>Przenieś {p.uklad === 'prosta' ? `na ${druga.strona === 'lewy' ? 'lewą' : 'prawą'} stronę` : `(${nazwaKonca(p, druga)})`}</button>}
+      </p>
     </div>
   )
 }

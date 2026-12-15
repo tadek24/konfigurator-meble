@@ -70,7 +70,7 @@ export function Podsumowanie() {
   const ark = (id: string) => { const n = dane.rozk.filter((r) => r.dekor === id).reduce((a, r) => a + r.arkusze.length, 0); return `${n} ${odmien(n, ['arkusz', 'arkusze', 'arkuszy'])}` }
   const opisTekstowy = () => [
     `Ściany: ${scianyProjektu(p).map((i) => `${nazwySciany[i].toLowerCase()} ${p.sciany[i]} mm`).join(', ')}; wysokość ${p.wysokosc} mm`,
-    ...p.skosy.map((s) => `Skos: ${nazwySciany[s.sciana].toLowerCase()} od ${s.strona === 'lewy' ? 'lewej' : 'prawej'}, ${s.h} mm przy ścianie, długość ${s.w} mm`),
+    ...p.skosy.map((s) => `Skos: ${nazwySciany[s.sciana].toLowerCase()} od ${s.strona === 'lewy' ? 'lewej' : 'prawej'}, ${s.h} mm przy ścianie, długość ${s.w} mm${s.od ? `, zaczyna się ${s.od} mm od ściany` : ''}`),
     '', 'Szafki:', ...dane.nr.map(({ m, nr }) => `${nr}. ${nazwySciany[m.sciana].toLowerCase()}, ${m.rog ? `${m.w} × ${m.rog.w2}` : m.w} × ${m.h} × ${m.d} mm, ${opisWnetrza(m)}`),
     '', 'Płyty:', ...dane.pow.map(([id, m2]) => `${nazwaPlyty(id)}: ${lp(m2)} m², ${ark(id)}`), ...dane.b.map((b) => `Blat ${nazwaPlyty(b.dekor)}: ${dlugoscBlatu(b)} × ${b.d - b.z0} × ${BLAT} mm`),
   ].join('\n')

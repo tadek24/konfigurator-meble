@@ -212,9 +212,12 @@ button:disabled { cursor: default; opacity: .38; }
 .rog-wiersz { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
 .panel-tresc .rog-wiersz + .rog-wiersz { margin-top: 8px; }
 
-.skos + .skos { margin-top: 4px !important; }
-.skos .przycisk { width: 100%; margin-bottom: 8px; }
-.skos .pola { margin: 4px 0 10px; }
+.skos-glowa { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
+.skos-glowa .przycisk { height: 36px; padding: 0 14px; }
+.panel-tresc > .skos + .skos { margin-top: 8px; }
+.skos.jest { border-left: 4px solid var(--miarka); padding: 2px 0 4px 12px; }
+.skos .pola { margin: 8px 0; }
+.skos .link { margin-right: 18px; }
 .rzut { display: block; width: 100%; max-height: 330px; stroke: var(--tekst); fill: none; }
 .rzut .podloga { fill: #f3f1ed; stroke: none; }
 .rzut .mur { fill: #8f989b; }

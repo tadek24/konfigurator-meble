@@ -132,7 +132,7 @@ export const SZABLONY: Record<KategoriaId, Szablon[]> = {
     {
       nazwa: 'Pod skosem', opis: 'Poddasze, drzwi docięte do skosu', f: (p) => {
         p.sciany = [3600, 2600, 2600, 1800]
-        p.skosy = [{ sciana: 0, strona: 'prawy', h: 1000, w: 1800 }]
+        p.skosy = [{ sciana: 0, strona: 'prawy', h: 1000, w: 1800, od: 0 }]
         dodaj(p, { x: 0, w: 1800, h: 2400, d: 600, cokol: 80, sekcje: [
           s(870, [k('szuflady', 600, 3, { wewn: true }), k('drazek', 1250), k('polki', 350, 0)], { front: 'para' }),
           s(870, [k('buty', 400, 2), k('polki', 1800, 4)], { front: 'para' }),
