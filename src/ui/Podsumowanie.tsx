@@ -4,7 +4,7 @@ import { blaty, formatki, okuciaProjektu, ponumerowane } from '../model/czesci'
 import { dekor } from '../model/dekory'
 import { naW, nazwaKategorii, odmien, wyp } from '../model/katalog'
 import type { Modul } from '../model/typy'
-import { BLAT, nazwaPlyty, nazwySciany, plytaModulu, scianyProjektu } from '../model/uklad'
+import { BLAT, nazwaPlyty, nazwySciany, obszar, plytaModulu, scianyProjektu } from '../model/uklad'
 import { linkDoProjektu, powiedz, useStan, ustaw, zmien } from '../store'
 import { scena } from './Edytor'
 import { Elewacja } from './Schemat'
@@ -20,6 +20,7 @@ const opisWnetrza = (m: Modul) => {
     }
     if (s.naWierzchu) cz.push(naW(s.naWierzchu).nazwa.toLowerCase())
   }
+  if (m.rog) cz.unshift(`narożna, ${m.rog.front === 'ukosny' ? 'front ukośny' : 'drzwi łamane'}`)
   if (m.przesuwne) cz.push('drzwi przesuwne')
   if (m.led) cz.push('oświetlenie LED')
   const ile = new Map<string, number>()
@@ -38,7 +39,7 @@ export function Podsumowanie() {
     const pow = new Map<string, number>()
     for (const q of f) if (q.dekor !== 'HDF') pow.set(q.dekor, (pow.get(q.dekor) ?? 0) + (q.dl * q.szer * q.ile) / 1e6)
     return { nr, f, b, o, pow: [...pow].sort((x, y) => y[1] - x[1]), numery: new Map(nr.map(({ m, nr }) => [m.id, nr])) }
-  }, [p.moduly, p.plyty, p.uklad, p.sciany, p.uchwyt, p.uslojenie])
+  }, [p.moduly, p.plyty, p.uklad, p.sciany, p.uchwyt, p.uslojenie, p.elementy])
   useEffect(() => {
     window.scrollTo(0, 0)
     const t = setTimeout(() => { const s = scena.akt; if (s) setObrazy([s.zrzut(1200, 760, false), s.zrzut(1200, 760, true)]) }, 30)
@@ -81,7 +82,7 @@ export function Podsumowanie() {
         </div>
         <div className="zdjecia">{[0, 1].map((i) => <div key={i}>{obrazy[i] && <img src={obrazy[i]} alt={i ? 'Widok z otwartymi szafkami' : 'Widok projektu'} />}</div>)}</div>
 
-        {scianyProjektu(p).filter((i) => p.moduly.some((m) => m.sciana === i)).map((i) => (
+        {scianyProjektu(p).filter((i) => p.moduly.some((m) => obszar(p, m, i))).map((i) => (
           <section key={i}><h2>{p.uklad === 'prosta' ? 'Rysunek z wymiarami' : nazwySciany[i]}</h2><Elewacja p={p} sciana={i} numery={dane.numery} /></section>
         ))}
 
@@ -89,7 +90,7 @@ export function Podsumowanie() {
           <h2>Szafki</h2>
           <div className="tabela"><table>
             <thead><tr><th>Nr</th><th>Szer.</th><th>Wys.</th><th>Głęb.</th><th>Wyposażenie</th><th>Front</th></tr></thead>
-            <tbody>{dane.nr.map(({ m, nr }) => <tr key={m.id}><td><b>{nr}</b></td><td>{m.w}</td><td>{m.h}</td><td>{m.d}</td><td>{opisWnetrza(m)}</td><td>{nazwaPlyty(plytaModulu(p, m, 'front'))}</td></tr>)}</tbody>
+            <tbody>{dane.nr.map(({ m, nr }) => <tr key={m.id}><td><b>{nr}</b></td><td>{m.rog ? `${m.w} × ${m.rog.w2}` : m.w}</td><td>{m.h}</td><td>{m.d}</td><td>{opisWnetrza(m)}</td><td>{nazwaPlyty(plytaModulu(p, m, 'front'))}</td></tr>)}</tbody>
           </table></div>
           <p className="dopisek">Wymiary korpusów w milimetrach, bez frontów i blatu.</p>
         </section>

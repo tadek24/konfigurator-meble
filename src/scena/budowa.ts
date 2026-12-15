@@ -35,6 +35,35 @@ class Zbieracz {
     }
   }
 
+  /** Graniastosłup o podstawie w planie [x, z]; wachlarz trójkątów z pierwszego punktu. */
+  bryla(plan: [number, number][], y: number, sy: number, usl: Os = 'x', ziarno = 0) {
+    const ou = (ziarno % 997) / 997, ov = (ziarno % 641) / 641
+    let pole = 0
+    for (let i = 0; i < plan.length; i++) { const [a, b] = plan[i], [c, d] = plan[(i + 1) % plan.length]; pole += a * d - c * b }
+    // obieg dodatni w (x, z) daje górną ścianę zwróconą w dół, więc porządkujemy kolejność
+    const pl = pole > 0 ? [plan[0], ...plan.slice(1).reverse()] : plan
+    for (const gora of [true, false]) {
+      const s = this.poz.length / 3, yy = gora ? y + sy : y
+      for (const [x, z] of pl) {
+        this.poz.push(x * MM, yy * MM, z * MM); this.nor.push(0, gora ? 1 : -1, 0)
+        this.uv.push((usl === 'z' ? x : z) / KAFEL_MM[0] + ou, (usl === 'z' ? z : x) / KAFEL_MM[1] + ov)
+      }
+      for (let i = 1; i < pl.length - 1; i++) gora ? this.idx.push(s, s + i, s + i + 1) : this.idx.push(s, s + i + 1, s + i)
+    }
+    let dl = 0
+    for (let i = 0; i < pl.length; i++) {
+      const [ax, az] = pl[i], [bx, bz] = pl[(i + 1) % pl.length], L = Math.hypot(bx - ax, bz - az)
+      if (L < 0.01) continue
+      const nx = -(bz - az) / L, nz = (bx - ax) / L, s = this.poz.length / 3
+      for (const [x, z, yy, u] of [[ax, az, y, dl], [bx, bz, y, dl + L], [bx, bz, y + sy, dl + L], [ax, az, y + sy, dl]]) {
+        this.poz.push(x * MM, yy * MM, z * MM); this.nor.push(nx, 0, nz)
+        this.uv.push(usl === 'y' ? u / KAFEL_MM[0] + ou : yy / KAFEL_MM[0] + ou, usl === 'y' ? yy / KAFEL_MM[1] + ov : u / KAFEL_MM[1] + ov)
+      }
+      this.idx.push(s, s + 1, s + 2, s, s + 2, s + 3)
+      dl += L
+    }
+  }
+
   walec(x: number, y: number, z: number, sr: number, dl: number, os: Os) {
     const n = sr > 60 ? 36 : sr > 12 ? 14 : 7
     const r = sr / 2
@@ -79,8 +108,12 @@ export function bryla(p: Projekt, m: Modul): Bryla {
     const o = new THREE.Group()
     if (r.typ === 'zawias' || r.typ === 'obrot') o.position.set(r.x * MM, 0, r.z * MM)
     if (r.typ === 'klapa') o.position.set(0, r.y * MM, r.z * MM)
+    const os = o.position.clone()
+    o.userData.os = os
+    const rodzic = r.typ === 'zawias' && r.rodzic !== undefined ? wynik.ruchy[r.rodzic].o : null
+    if (rodzic) o.position.sub(rodzic.userData.os)
     o.userData.baza = o.position.clone()
-    grupa.add(o)
+    ;(rodzic ?? grupa).add(o)
     wynik.ruchy.push({ o, r })
     return o
   })
@@ -95,10 +128,12 @@ export function bryla(p: Projekt, m: Modul): Bryla {
   for (const e of b.plyty) {
     // fronty jednej szafki dzielą rysunek, żeby słoje przechodziły przez szuflady
     const ziarno = e.front ? ziarnoZ(m.id) : ziarnoZ(m.id + nr++)
-    zbior(e).box(e.x, e.y, e.z, e.sx, e.sy, e.sz, e.usl, ziarno)
+    if (e.plan) zbior(e).bryla(e.plan, e.y, e.sy, e.usl, ziarno)
+    else zbior(e).box(e.x, e.y, e.z, e.sx, e.sy, e.sz, e.usl, ziarno)
   }
   for (const e of b.detale) {
     if (e.k === 'walec') zbior(e).walec(e.x, e.y, e.z, e.sx, e.sy, e.os!)
+    else if (e.k === 'bryla') zbior(e).bryla(e.plan!, e.y, e.sy)
     else if (e.k === 'box') zbior(e).box(e.x - e.sx / 2, e.y - e.sy / 2, e.z - e.sz / 2, e.sx, e.sy, e.sz)
     else {
       const k = new THREE.Mesh(new THREE.SphereGeometry((e.sx / 2) * MM, 14, 10), matDetalu(e.mat, p.okucia))
@@ -114,12 +149,13 @@ export function bryla(p: Projekt, m: Modul): Bryla {
     mesh.castShadow = !swieci; mesh.receiveShadow = !swieci
     if (e.ruch !== undefined) {
       const o = osie[e.ruch]
-      mesh.position.copy(o.position).negate()
+      mesh.position.copy(o.userData.os).negate()
       o.add(mesh)
     } else grupa.add(mesh)
     if (e.front) wynik.fronty.push({ mesh, zwykly, duch: mat(true) })
   }
-  if (m.led) grupa.add(poswiata(m))
+  if (m.led && !m.rog) grupa.add(poswiata(m))
+  if (m.rog) otworz(wynik, 0)
   return wynik
 }
 
@@ -156,7 +192,7 @@ export const czas = (o: number, po?: boolean) => {
 export function otworz(b: Bryla, o: number) {
   for (const { o: g, r } of b.ruchy) {
     const baza = g.userData.baza as THREE.Vector3
-    if (r.typ === 'zawias') g.rotation.y = r.kat * 1.75 * czas(o)
+    if (r.typ === 'zawias') g.rotation.y = (r.kat0 ?? 0) + r.kat * (r.rodzic !== undefined ? 1.5 : 1.75) * czas(o)
     else if (r.typ === 'obrot') g.rotation.y = r.kat * czas(o, true)
     else if (r.typ === 'klapa') g.rotation.x = r.kier * 1.5 * czas(o)
     else if (r.typ === 'wysuw') g.position.z = baza.z + r.dz * MM * czas(o, r.po)
@@ -177,6 +213,7 @@ export function siatkaBlatu(b: Blat): THREE.Mesh {
     kaw(x, w.x0, 0, b.d); kaw(w.x0, w.x1, 0, w.z0); kaw(w.x0, w.x1, w.z1, b.d); x = w.x1
   }
   kaw(x, b.x1, 0, b.d)
+  for (const s of b.skosy ?? []) z.bryla(s, b.y, BLAT, 'x', ziarno)
   const m = new THREE.Mesh(z.geometria(), matDekoru(b.dekor))
   m.castShadow = m.receiveShadow = true
   return m

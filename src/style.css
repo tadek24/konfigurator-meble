@@ -76,6 +76,8 @@ button:disabled { cursor: default; opacity: .38; }
 .widoki { display: flex; background: var(--papier); border-radius: 4px; padding: 3px; }
 .widoki button { height: 34px; padding: 0 14px; border-radius: 2px; font-weight: 600; }
 .widoki button[aria-pressed=true] { background: var(--tekst); color: #fff; }
+.wymiar-sciany { height: 40px; padding: 0 14px; background: var(--papier); border-radius: 4px; font-variant-numeric: tabular-nums; }
+.wymiar-sciany:hover { text-decoration: underline; text-underline-offset: 4px; }
 .otworz { margin-left: auto; height: 40px; padding: 0 14px; background: var(--papier); border-radius: 4px; font-weight: 600; }
 .otworz[aria-pressed=true] { background: var(--miarka); }
 .narzedzia { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; background: var(--papier); border-radius: 4px; padding: 3px; }
@@ -182,6 +184,18 @@ button:disabled { cursor: default; opacity: .38; }
 .wzornik button:hover { background: var(--szary); }
 .wzornik button[aria-pressed=true] { background: var(--miarka); color: var(--tekst); }
 
+.grupy { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 4px; }
+/* kafelki wyrównane do góry, bo podpisy mają jedną albo dwie linie */
+.grupy button { display: flex; flex-direction: column; justify-content: flex-start; padding: 4px 3px 5px; border-radius: 4px; font-size: 12.5px; line-height: 1.15; text-align: center; }
+.grupy .probka { flex: none; width: 100%; height: 34px; margin-bottom: 4px; }
+.grupy button:hover { background: var(--szary); }
+.grupy button { align-items: center; }
+.grupy button[aria-pressed=true] { background: var(--miarka); font-weight: 700; }
+.wykonczenie { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; font-size: 15px; }
+.wykonczenie select { height: 38px; min-width: 0; border: 1px solid var(--linia); border-radius: 4px; background: var(--papier); padding: 0 8px; }
+.rog-wiersz { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
+.panel-tresc .rog-wiersz + .rog-wiersz { margin-top: 8px; }
+
 /* dodatki */
 .cel { background: var(--szary); padding: 10px 12px; border-radius: 4px; font-size: 15px; }
 .dodatki { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 12px; }
@@ -230,6 +244,7 @@ td { padding: 7px 12px 7px 0; border-top: 1px solid var(--linia); vertical-align
 .elewacja .korpus { fill: #fff; }
 .elewacja .front { fill: #f4f6f6; }
 .elewacja .wneka { fill: #dfe4e4; }
+.elewacja .otwor { fill: #fff; }
 .elewacja .agd { fill: #9ba5a8; }
 .elewacja .blat { fill: #b9c1c3; }
 .elewacja .otw { stroke: #93a0a3; stroke-width: 3.5; stroke-dasharray: 22 16; }
@@ -253,6 +268,7 @@ td { padding: 7px 12px 7px 0; border-top: 1px solid var(--linia); vertical-align
   .lupa { right: 10px; bottom: 10px; }
   .lupa button:not(:last-child) { display: none; }
   .widoki button { padding: 0 11px; }
+  .wymiar-sciany { display: none; }
   .komunikat-miejsce { right: 0; bottom: calc(46dvh + 66px); }
   .wskazowka { font-size: 14px; }
   .podpowiedz b { font-size: 21px; }

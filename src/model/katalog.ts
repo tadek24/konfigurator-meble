@@ -1,4 +1,4 @@
-import type { KategoriaId, KolorOkuc, TypNaWierzchu, TypUchwytu, TypWnetrza } from './typy'
+import type { KategoriaId, KolorOkuc, TypElementu, TypNaWierzchu, TypUchwytu, TypWnetrza } from './typy'
 
 export const KATEGORIE: { id: KategoriaId; nazwa: string; biernik: string }[] = [
   { id: 'kuchnia', nazwa: 'Kuchnia', biernik: 'kuchnię' },
@@ -28,6 +28,8 @@ export interface Wyposazenie {
   bezFrontu?: boolean
   /** stoi na podłodze, potrzebuje dolnej komory */
   dolna?: boolean
+  /** pasuje do szafki narożnej */
+  narozna?: boolean
   /** ile sztuk: min, max */
   n?: [number, number]
   jednostka?: [string, string, string]
@@ -38,13 +40,14 @@ const WSZYSTKIE: KategoriaId[] = ['kuchnia', 'szafa', 'lazienka', 'salon', 'prze
 const X = 99999
 
 export const WYPOSAZENIE: Wyposazenie[] = [
-  { id: 'polki', nazwa: 'Półki', opis: 'Przestawne, na podpórkach', kat: WSZYSTKIE, w: [80, X], h: [60, X], d: 0, n: [1, 10], jednostka: ['półka', 'półki', 'półek'], akcesorium: false },
+  { id: 'polki', nazwa: 'Półki', opis: 'Przestawne, na podpórkach', kat: WSZYSTKIE, w: [80, X], h: [60, X], d: 0, n: [1, 10], jednostka: ['półka', 'półki', 'półek'], akcesorium: false, narozna: true },
   { id: 'szuflady', nazwa: 'Szuflady', opis: 'Pełny wysuw, cichy domyk', kat: WSZYSTKIE, w: [180, 1200], h: [90, 1400], d: 280, wlasnyFront: true, n: [1, 8], jednostka: ['szuflada', 'szuflady', 'szuflad'], akcesorium: false },
-  { id: 'puste', nazwa: 'Puste', opis: 'Bez wyposażenia', kat: WSZYSTKIE, w: [0, X], h: [0, X], d: 0, akcesorium: false },
+  { id: 'puste', nazwa: 'Puste', opis: 'Bez wyposażenia', kat: WSZYSTKIE, w: [0, X], h: [0, X], d: 0, akcesorium: false, narozna: true },
 
   { id: 'cargo', nazwa: 'Kosz cargo', opis: 'Wąskie w szafce dolnej, jako spiżarnia w słupku', kat: ['kuchnia', 'lazienka'], w: [110, 570], h: [450, 2300], d: 450, wlasnyFront: true, n: [2, 6], jednostka: ['kosz', 'kosze', 'koszy'], akcesorium: true },
   { id: 'sortownik', nazwa: 'Kosze na odpady', opis: 'Segregacja, wysuwane z frontem', kat: ['kuchnia'], w: [260, 870], h: [350, 800], d: 420, wlasnyFront: true, n: [2, 4], jednostka: ['pojemnik', 'pojemniki', 'pojemników'], akcesorium: true },
-  { id: 'nerka', nazwa: 'Półki narożne', opis: 'Wychylne „nerki” do szafki w rogu', kat: ['kuchnia'], w: [400, 1250], h: [450, 900], d: 480, n: [2, 2], akcesorium: true },
+  { id: 'karuzela', nazwa: 'Półki obrotowe', opis: 'Karuzela do szafki narożnej', kat: ['kuchnia'], w: [500, 1300], h: [400, 1000], d: 280, n: [2, 3], jednostka: ['półka', 'półki', 'półek'], akcesorium: true, narozna: true },
+  { id: 'nerka', nazwa: 'Półki wychylne', opis: '„Nerki” do prostej szafki dosuniętej do rogu', kat: ['kuchnia'], w: [400, 1250], h: [450, 900], d: 480, n: [2, 2], akcesorium: true },
   { id: 'ociekarka', nazwa: 'Ociekarka', opis: 'Do szafki wiszącej nad zlewem', kat: ['kuchnia'], w: [360, 870], h: [300, 900], d: 260, akcesorium: true },
   { id: 'wino', nazwa: 'Półka na wino', opis: 'Kratownica na butelki', kat: ['kuchnia', 'salon'], w: [110, 900], h: [200, 1400], d: 260, bezFrontu: true, akcesorium: true },
   { id: 'piekarnik', nazwa: 'Wnęka na piekarnik', opis: 'Do zabudowy, 60 cm', kat: ['kuchnia'], w: [555, 620], h: [590, 620], d: 540, stala: 595, bezFrontu: true, akcesorium: true },
@@ -53,7 +56,7 @@ export const WYPOSAZENIE: Wyposazenie[] = [
   { id: 'lodowka', nazwa: 'Lodówka', opis: 'Do zabudowy w słupku', kat: ['kuchnia'], w: [550, 620], h: [1200, 2100], d: 540, akcesorium: true },
   { id: 'okap', nazwa: 'Okap podszafkowy', opis: 'Chowany w szafce wiszącej', kat: ['kuchnia'], w: [490, 900], h: [120, 260], d: 280, stala: 160, akcesorium: true },
 
-  { id: 'drazek', nazwa: 'Drążek', opis: 'Na ubrania na wieszakach', kat: ['szafa', 'przedpokoj'], w: [250, 1500], h: [700, X], d: 350, akcesorium: true },
+  { id: 'drazek', nazwa: 'Drążek', opis: 'Na ubrania na wieszakach', kat: ['szafa', 'przedpokoj'], w: [250, 1500], h: [700, X], d: 350, akcesorium: true, narozna: true },
   { id: 'pantograf', nazwa: 'Pantograf', opis: 'Drążek opuszczany z góry na dół', kat: ['szafa'], w: [450, 1200], h: [850, X], d: 480, akcesorium: true },
   { id: 'spodnie', nazwa: 'Wieszak na spodnie', opis: 'Wysuwany, z prętami', kat: ['szafa'], w: [400, 1000], h: [600, 1300], d: 450, akcesorium: true },
   { id: 'kosze', nazwa: 'Kosze druciane', opis: 'Na prowadnicach, za drzwiami', kat: ['szafa', 'przedpokoj'], w: [350, 1000], h: [180, 1400], d: 400, n: [1, 6], jednostka: ['kosz', 'kosze', 'koszy'], akcesorium: true },
@@ -73,6 +76,15 @@ export const NA_WIERZCHU: { id: TypNaWierzchu; nazwa: string; opis: string; kat:
   { id: 'tv', nazwa: 'Telewizor', opis: 'Dla skali, 55 cali', kat: ['salon'], w: 300, d: 250 },
 ]
 export const naW = (id: TypNaWierzchu) => NA_WIERZCHU.find((w) => w.id === id)!
+
+export const ELEMENTY: { id: TypElementu; nazwa: string; biernik: string; w: number; h: number; y: number; d: number }[] = [
+  { id: 'okno', nazwa: 'Okno', biernik: 'okno', w: 1200, h: 1200, y: 900, d: 0 },
+  { id: 'drzwi', nazwa: 'Drzwi', biernik: 'drzwi', w: 900, h: 2050, y: 0, d: 0 },
+  { id: 'przejscie', nazwa: 'Przejście', biernik: 'przejście', w: 900, h: 2100, y: 0, d: 0 },
+  { id: 'komin', nazwa: 'Komin lub pion', biernik: 'komin', w: 400, h: 0, y: 0, d: 250 },
+  { id: 'grzejnik', nazwa: 'Grzejnik', biernik: 'grzejnik', w: 1000, h: 600, y: 120, d: 100 },
+]
+export const elem = (id: TypElementu) => ELEMENTY.find((e) => e.id === id)!
 
 export const UCHWYTY: { id: TypUchwytu; nazwa: string }[] = [
   { id: 'krawedz', nazwa: 'Krawędziowy' },

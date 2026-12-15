@@ -19,6 +19,7 @@ npm run build    # wersja produkcyjna w folderze dist
 | Nazwa warsztatu, e-mail, telefon | `src/firma.ts`. Po wpisaniu e-maila w podsumowaniu pojawi się przycisk „Wyślij do stolarza”. |
 | Lista płyt | `src/data/plyty.txt`, jedna płyta w wierszu |
 | Akcesoria i ich limity wymiarów | `src/model/katalog.ts` |
+| Grupy kolorów płyt | `GRUPY` i `grupaKoloru` w `src/model/dekory.ts` |
 | Gotowe układy i domyślne płyty | `src/model/szablony.ts` |
 | Budowa korpusów, formatki, okucia | `src/model/czesci.ts` |
 | Kolory i wygląd strony | `src/style.css` |
@@ -38,4 +39,6 @@ Przed pierwszym zamówieniem sprawdź je ze swoją praktyką, wszystkie są w `s
 - plecy i dna szuflad z HDF 3 mm, plecy nakładane
 - szuflady na prowadnicach z boku, 13 mm luzu na stronę
 - blat 38 mm, wysunięty 40 mm przed korpus
+- szafka narożna: wieńce i półki z jednego kawałka z wyciętym narożem lub ściętym skosem, dwa kawałki pleców, front łamany albo ukośny
+- ramię narożnej co najmniej o 200 mm dłuższe niż głębokość korpusu, domyślnie 900 × 900 mm w dolnych szafkach i 600 × 600 mm w górnych
 - zmywarka bez korpusu, między sąsiednimi szafkami

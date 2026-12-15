@@ -3,13 +3,14 @@ import { FIRMA } from '../firma'
 import { KATEGORIE } from '../model/katalog'
 import { nazwySciany, scianyProjektu } from '../model/uklad'
 import { Scena } from '../scena/Scena'
-import { cofnij, ponow, powiedz, useStan, ustaw, type Narzedzie, type Zakladka } from '../store'
+import { cofnij, ponow, powiedz, useStan, ustaw, zmien, type Narzedzie, type Zakladka } from '../store'
 import { Panel } from './Panel'
 
 export const scena: { akt: Scena | null } = { akt: null }
 
 const NARZEDZIA: { id: Narzedzie; nazwa: string; opis: string; ikona: string }[] = [
   { id: 'szafka', nazwa: 'Szafka', opis: 'Rysuj, zaznaczaj i przesuwaj szafki', ikona: 'M3.5 3.5h13v13h-13z' },
+  { id: 'rog', nazwa: 'Narożna', opis: 'Wstaw szafkę narożną', ikona: 'M3.5 3.5h13v6h-7v7h-6z' },
   { id: 'pion', nazwa: 'Ścianka', opis: 'Podziel szafkę w pionie', ikona: 'M3.5 3.5h13v13h-13zM10 3.5v13' },
   { id: 'poziom', nazwa: 'Półka stała', opis: 'Podziel szafkę w poziomie', ikona: 'M3.5 3.5h13v13h-13zM3.5 10h13' },
 ]
@@ -39,8 +40,14 @@ export function Edytor({ ukryty }: { ukryty: boolean }) {
   const rysunek = s.widok === 'rysunek'
   const pusto = p.moduly.length === 0
   const wybrany = p.moduly.find((m) => m.id === s.modul)
+  const wybierz = (id: Narzedzie) => {
+    if (id === 'rog' && p.uklad === 'prosta') {
+      zmien((q) => { q.uklad = 'L' }, false, { narzedzie: 'rog' })
+      powiedz('Szafka narożna potrzebuje dwóch ścian, więc dodałem lewą. Jej szerokość zmienisz w zakładce Układ.')
+    } else ustaw({ narzedzie: id })
+  }
   const zakladki: { id: Zakladka; nazwa: string }[] = [
-    { id: 'uklad', nazwa: wybrany ? 'Wymiary' : 'Układ' }, { id: 'wnetrze', nazwa: 'Wnętrze' }, { id: 'plyty', nazwa: 'Płyty' }, { id: 'dodatki', nazwa: 'Dodatki' },
+    { id: 'uklad', nazwa: wybrany ? 'Wymiary' : s.element ? 'Element' : 'Układ' }, { id: 'wnetrze', nazwa: 'Wnętrze' }, { id: 'plyty', nazwa: 'Płyty' }, { id: 'dodatki', nazwa: 'Dodatki' },
   ]
   return (
     <div className="edytor" hidden={ukryty}>
@@ -66,16 +73,17 @@ export function Edytor({ ukryty }: { ukryty: boolean }) {
           {rysunek && p.uklad !== 'prosta' && (
             <div className="widoki" role="group" aria-label="Ściana">
               {scianyProjektu(p).sort((a, b) => [1, 0, 2].indexOf(a) - [1, 0, 2].indexOf(b)).map((i) => (
-                <button key={i} aria-pressed={s.sciana === i} onClick={() => ustaw({ sciana: i, modul: null, komora: null })}>{nazwySciany[i]}</button>
+                <button key={i} aria-pressed={s.sciana === i} onClick={() => ustaw({ sciana: i, modul: null, element: null, komora: null })}>{nazwySciany[i]}</button>
               ))}
             </div>
           )}
+          <button className="wymiar-sciany" title="Zmień wymiary ściany, dodaj okno lub drzwi" onClick={() => ustaw({ zakladka: 'uklad', modul: null, element: null, komora: null })}>Ściana {p.sciany[rysunek ? s.sciana : 0] / 10} × {p.wysokosc / 10} cm</button>
           {!pusto && <button className="otworz" aria-pressed={s.otwarte} onClick={() => ustaw({ otwarte: !s.otwarte })}>{rysunek ? (s.otwarte ? 'Pokaż fronty' : 'Ukryj fronty') : s.otwarte ? 'Zamknij szafki' : 'Otwórz szafki'}</button>}
         </div>
         {rysunek && (
           <div className="narzedzia" role="group" aria-label="Narzędzia rysowania">
             {NARZEDZIA.map((n) => (
-              <button key={n.id} aria-pressed={s.narzedzie === n.id} title={n.opis} disabled={pusto && n.id !== 'szafka'} onClick={() => ustaw({ narzedzie: n.id })}><Ik d={n.ikona} />{n.nazwa}</button>
+              <button key={n.id} aria-pressed={s.narzedzie === n.id} title={n.opis} disabled={pusto && (n.id === 'pion' || n.id === 'poziom')} onClick={() => wybierz(n.id)}><Ik d={n.ikona} />{n.nazwa}</button>
             ))}
           </div>
         )}
@@ -84,13 +92,13 @@ export function Edytor({ ukryty }: { ukryty: boolean }) {
           <button className="ikona" aria-label="Oddal" onClick={() => scena.akt?.zbliz(1.25)}><Ik d="M4 10h12" /></button>
           <button className="ikona" aria-label="Dopasuj do okna" title="Dopasuj do okna" onClick={() => scena.akt?.dopasuj()}><Ik d="M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4" /></button>
         </div>
-        {rysunek && pusto && (
+        {rysunek && pusto && s.narzedzie === 'szafka' && !p.elementy.length && (
           <div className="podpowiedz">
             <p><b>Narysuj pierwszą szafkę</b>Przytrzymaj i przeciągnij po ścianie. {p.kategoria === 'kuchnia' ? 'Od podłogi powstanie szafka stojąca, wyżej wisząca.' : 'Szafka dopasuje się do narysowanego prostokąta.'}</p>
             <p>Albo weź gotowy układ z panelu i zmień go po swojemu.</p>
           </div>
         )}
-        {!pusto && s.narzedzie !== 'szafka' && rysunek && <p className="wskazowka">Kliknij w szafce miejsce, w którym ma stanąć {s.narzedzie === 'pion' ? 'ścianka' : 'półka'}. Esc kończy.</p>}
+        {s.narzedzie !== 'szafka' && rysunek && <p className="wskazowka">{s.narzedzie === 'rog' ? (p.kategoria === 'szafa' ? 'Kliknij przy rogu pomieszczenia, żeby wstawić szafkę narożną.' : 'Kliknij przy rogu: nisko powstanie dolna szafka narożna, wysoko wisząca.') : `Kliknij w szafce miejsce, w którym ma stanąć ${s.narzedzie === 'pion' ? 'ścianka' : 'półka'}.`} Esc kończy.</p>}
       </section>
 
       <aside className="panel">

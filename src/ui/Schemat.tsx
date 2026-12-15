@@ -1,6 +1,6 @@
-import { wyp } from '../model/katalog'
+import { elem, wyp } from '../model/katalog'
 import type { Modul, Projekt } from '../model/typy'
-import { BLAT, grubKorpusu, polozenia, wlasnyFront, type PolozenieKomory } from '../model/uklad'
+import { BLAT, grubKorpusu, obszar, polozenia, wlasnyFront, type PolozenieKomory } from '../model/uklad'
 
 /** Rysunek wnętrza komory, uproszczony jak na szkicu. Współrzędne w mm, y w dół. */
 function Wnetrze({ q, t, Y }: { q: PolozenieKomory; t: number; Y: (y: number) => number }) {
@@ -60,7 +60,9 @@ export function Schemat({ p, m, zazn, onKomora }: { p: Projekt; m: Modul; zazn?:
 /** Widok ściany od przodu do podsumowania: fronty z kierunkiem otwierania, numery i wymiary. */
 export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; numery: Map<string, number> }) {
   const W = p.sciany[sciana], H = p.wysokosc
-  const ms = p.moduly.filter((m) => m.sciana === sciana)
+  const el = p.elementy.filter((e) => e.sciana === sciana)
+  // narożna pojawia się na rysunku obu ścian, na każdej swoim ramieniem
+  const ms = p.moduly.flatMap((m) => { const o = obszar(p, m, sciana); return o ? [{ ...m, x: o.x, w: o.w, zRogu: !!m.rog, lewaZakryta: o.x < 1 }] : [] })
   const Y = (y: number) => H - y
   const stoja = ms.filter((m) => m.y < 1).sort((a, b) => a.x - b.x)
   const wisza = ms.filter((m) => m.y >= 1).sort((a, b) => a.x - b.x)
@@ -70,14 +72,22 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
   const wymV = (a: number, b: number, x: number, key: string) => (
     <g key={key} className="wym"><path d={`M${x} ${Y(a)}V${Y(b)}M${x - 22} ${Y(a) + 22}l44 -44M${x - 22} ${Y(b) + 22}l44 -44`} /><text transform={`translate(${x - 26} ${Y((a + b) / 2)}) rotate(-90)`}>{Math.round(b - a)}</text></g>
   )
-  const poziomy = [...new Set([0, ...ms.flatMap((m) => [m.y, m.y + m.h + (m.blat ? BLAT : 0)]), H].map(Math.round))].sort((a, b) => a - b)
+  const poziomy = [...new Set([0, ...el.filter((e) => e.typ !== 'komin').flatMap((e) => [e.y, e.y + e.h]), ...ms.flatMap((m) => [m.y, m.y + m.h + (m.blat ? BLAT : 0)]), H].map(Math.round))].sort((a, b) => a - b)
   return (
     <svg className="elewacja" viewBox={`-330 -60 ${W + 400} ${H + 430}`} strokeWidth={5}>
       <rect x={0} y={0} width={W} height={H} className="sciana" />
       <path d={`M-40 ${H}H${W + 40}`} strokeWidth={12} />
+      {el.map((e) => (
+        <g key={e.id} transform={`translate(${e.x} ${Y(e.y + e.h)})`}>
+          <rect width={e.w} height={e.h} className={e.typ === 'komin' ? 'wneka' : 'otwor'} />
+          {e.typ === 'okno' && <path className="otw" d={`M0 0L${e.w} ${e.h}M${e.w} 0L0 ${e.h}`} />}
+          <text x={e.w / 2} y={e.h / 2 + 20}>{elem(e.typ).nazwa}</text>
+          {e.y > 60 && <text x={e.w / 2} y={e.h - 24}>{Math.round(e.w)} × {Math.round(e.h)}</text>}
+        </g>
+      ))}
       {ms.map((m) => {
         const t = grubKorpusu(p, m)
-        const ks = polozenia(p, m)
+        const ks = polozenia(p, m).map((q) => (m.zRogu ? { ...q, x0: m.lewaZakryta ? m.d : t, x1: m.lewaZakryta ? m.w - t : m.w - m.d, fx0: m.lewaZakryta ? m.d : 0, fx1: m.lewaZakryta ? m.w : m.w - m.d } : q))
         const fronty: { x: number; y: number; w: number; h: number; otw?: string }[] = []
         if (m.przesuwne) for (let i = 0; i < m.przesuwne; i++) fronty.push({ x: t + ((m.w - 2 * t) * i) / m.przesuwne, y: m.cokol + t, w: (m.w - 2 * t) / m.przesuwne, h: m.h - m.cokol - 2 * t, otw: 'przes' })
         else for (const q of ks) {
@@ -91,7 +101,7 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
             const o = fronty.at(-1) as (typeof fronty)[0] & { sek?: string } | undefined
             const f = q.sekcja.front
             if (o && o.sek === q.sekcja.id && Math.abs(o.y + o.h - q.fy0) < 1) o.h += h
-            else fronty.push({ x: q.fx0, y: q.fy0, w, h, otw: f, sek: q.sekcja.id } as (typeof fronty)[0])
+            else fronty.push({ x: q.fx0, y: q.fy0, w, h, otw: m.zRogu ? 'rog' : f, sek: q.sekcja.id } as (typeof fronty)[0])
           }
         }
         return (
@@ -116,6 +126,7 @@ export function Elewacja({ p, sciana, numery }: { p: Projekt; sciana: number; nu
           </g>
         )
       })}
+      {el.filter((e) => e.y < 1).map((e) => wym(e.x, e.x + e.w, H + 120, 'e' + e.id))}
       {stoja.map((m) => wym(m.x, m.x + m.w, H + 120, 's' + m.id))}
       {wisza.map((m) => wym(m.x, m.x + m.w, H + 230, 'w' + m.id))}
       {wym(0, W, H + 340, 'calosc')}

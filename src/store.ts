@@ -4,7 +4,7 @@ import { nowyProjekt } from './model/szablony'
 import { dekor } from './model/dekory'
 
 export type Widok = 'rysunek' | '3d'
-export type Narzedzie = 'szafka' | 'pion' | 'poziom'
+export type Narzedzie = 'szafka' | 'rog' | 'pion' | 'poziom'
 export type Zakladka = 'uklad' | 'wnetrze' | 'plyty' | 'dodatki'
 
 export interface Stan {
@@ -16,6 +16,7 @@ export interface Stan {
   sciana: number
   /** zaznaczenie */
   modul: string | null
+  element: string | null
   komora: string | null
   otwarte: boolean
   komunikat: { tekst: string; akcja?: { nazwa: string; f: () => void }; nr: number } | null
@@ -25,7 +26,7 @@ export interface Stan {
 
 let stan: Stan = {
   projekt: null, ekran: 'start', widok: 'rysunek', narzedzie: 'szafka', zakladka: 'uklad', sciana: 0,
-  modul: null, komora: null, otwarte: false, komunikat: null, cofnij: [], ponow: [],
+  modul: null, element: null, komora: null, otwarte: false, komunikat: null, cofnij: [], ponow: [],
 }
 const sluchacze = new Set<() => void>()
 export const pobierz = () => stan
@@ -54,7 +55,7 @@ export function zmienModul(id: string, f: (m: Modul, p: Projekt) => void | false
 const poprawZaznaczenie = (p: Projekt) => {
   const m = p.moduly.find((q) => q.id === stan.modul)
   const k = m?.sekcje.some((s) => s.komory.some((q) => q.id === stan.komora))
-  return { modul: m ? m.id : null, komora: k ? stan.komora : null, sciana: Math.min(stan.sciana, p.uklad === 'prosta' ? 0 : p.uklad === 'L' ? 1 : 2) }
+  return { modul: m ? m.id : null, element: p.elementy.some((e) => e.id === stan.element) ? stan.element : null, komora: k ? stan.komora : null, sciana: Math.min(stan.sciana, p.uklad === 'prosta' ? 0 : p.uklad === 'L' ? 1 : 2) }
 }
 export function cofnij() {
   const p = stan.cofnij.at(-1)
@@ -69,7 +70,8 @@ let nrKom = 0
 export function powiedz(tekst: string, akcja?: { nazwa: string; f: () => void }) { ustaw({ komunikat: { tekst, akcja, nr: ++nrKom } }) }
 
 export function wczytaj(p: Projekt, widok: Widok = '3d') {
-  ustaw({ projekt: p, ekran: 'edytor', widok, narzedzie: 'szafka', zakladka: 'uklad', sciana: 0, modul: null, komora: null, otwarte: false, cofnij: [], ponow: [], komunikat: null })
+  p.elementy ??= [] // projekty zapisane przed dodaniem okien i drzwi
+  ustaw({ projekt: p, ekran: 'edytor', widok, narzedzie: 'szafka', zakladka: 'uklad', sciana: 0, modul: null, element: null, komora: null, otwarte: false, cofnij: [], ponow: [], komunikat: null })
 }
 export const zacznij = (k: KategoriaId) => wczytaj(nowyProjekt(k), 'rysunek')
 

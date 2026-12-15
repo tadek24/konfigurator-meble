@@ -1,6 +1,6 @@
 import { dekor, gruboscPlyty } from './dekory'
-import { naW, wyp } from './katalog'
-import type { Komora, Modul, Projekt, Sekcja, TypNaWierzchu, TypWnetrza } from './typy'
+import { elem, naW, wyp } from './katalog'
+import type { ElementSciany, Komora, Modul, Projekt, Rog, Sekcja, TypElementu, TypNaWierzchu, TypWnetrza } from './typy'
 
 let licznik = 0
 export const nowyId = () => Date.now().toString(36).slice(-5) + (licznik++).toString(36) + Math.random().toString(36).slice(2, 5)
@@ -102,31 +102,71 @@ export const scianyProjektu = (p: Projekt) => (p.uklad === 'prosta' ? [0] : p.uk
 export const nazwySciany = ['Ściana główna', 'Ściana lewa', 'Ściana prawa']
 
 export const pelnaGlebokosc = (m: Modul) => m.d + 22
-const wysokoscZajeta = (m: Modul): [number, number] => [m.y, m.y + m.h + (m.blat ? BLAT : 0)]
+export const pelnaWysokosc = (m: Modul) => m.h + (m.blat ? BLAT : 0)
 
-/** Zajęte prostokąty na danej ścianie: inne szafki i te, które wystają z sąsiedniej ściany w rogu. */
-export function przeszkody(p: Projekt, sciana: number, bez?: string, glebokosc?: number): (Prost & { rog?: boolean })[] {
+/** Które miejsce na których ścianach zajmuje szafka. Narożna stoi przy dwóch naraz. */
+export function obszary(p: Projekt, m: Modul): { sciana: number; x: number; w: number }[] {
+  if (!m.rog) return [{ sciana: m.sciana, x: m.x, w: m.w }]
+  return [
+    { sciana: 0, x: m.x, w: m.w },
+    m.rog.strona === 'lewy' ? { sciana: 1, x: p.sciany[1] - m.rog.w2, w: m.rog.w2 } : { sciana: 2, x: 0, w: m.rog.w2 },
+  ]
+}
+export const obszar = (p: Projekt, m: Modul, sciana: number) => obszary(p, m).find((o) => o.sciana === sciana)
+
+type Przeszkoda = Prost & { rog?: boolean; id: string }
+/** Zajęte prostokąty na ścianie: szafki, okna, drzwi i to, co wystaje z sąsiedniej ściany w rogu. */
+export function przeszkody(p: Projekt, sciana: number, bez?: string, glebokosc?: number): Przeszkoda[] {
   const ja = p.moduly.find((m) => m.id === bez)
-  // w rogu liczy się głębokość szafki, która ma tu stanąć
+  // w rogu liczy się głębokość tego, co ma tu stanąć
   const moja = (glebokosc ?? (ja ? pelnaGlebokosc(ja) : 582)) - 1
-  const wynik: (Prost & { rog?: boolean })[] = []
+  const wynik: Przeszkoda[] = []
+  const W = p.sciany[sciana]
+  const zRogu = (id: string, s: number, x: number, w: number, y: number, h: number, gl: number) => {
+    const lewy = (sciana === 0 && s === 1 && p.sciany[1] - x - w < moja) || (sciana === 2 && s === 0 && p.sciany[0] - x - w < moja)
+    const prawy = (sciana === 0 && s === 2 && x < moja) || (sciana === 1 && s === 0 && x < moja)
+    if (lewy || prawy) wynik.push({ id, x: lewy ? 0 : W - gl, y, w: gl, h, rog: true })
+  }
   for (const m of p.moduly) {
     if (m.id === bez) continue
-    const [y0, y1] = wysokoscZajeta(m)
-    if (m.sciana === sciana) { wynik.push({ x: m.x, y: y0, w: m.w, h: y1 - y0 }); continue }
-    const gl = pelnaGlebokosc(m)
-    const W = p.sciany[sciana]
-    if (sciana === 0 && m.sciana === 1 && p.sciany[1] - m.x - m.w < moja) wynik.push({ x: 0, y: y0, w: gl, h: y1 - y0, rog: true })
-    if (sciana === 0 && m.sciana === 2 && m.x < moja) wynik.push({ x: W - gl, y: y0, w: gl, h: y1 - y0, rog: true })
-    if (sciana === 1 && m.sciana === 0 && m.x < moja) wynik.push({ x: W - gl, y: y0, w: gl, h: y1 - y0, rog: true })
-    if (sciana === 2 && m.sciana === 0 && p.sciany[0] - m.x - m.w < moja) wynik.push({ x: 0, y: y0, w: gl, h: y1 - y0, rog: true })
+    const o = obszar(p, m, sciana)
+    if (o) wynik.push({ id: m.id, x: o.x, y: m.y, w: o.w, h: pelnaWysokosc(m) })
+    else if (!m.rog) zRogu(m.id, m.sciana, m.x, m.w, m.y, pelnaWysokosc(m), pelnaGlebokosc(m))
+  }
+  for (const e of p.elementy) {
+    if (e.id === bez) continue
+    if (e.sciana === sciana) wynik.push({ id: e.id, x: e.x, y: e.y, w: e.w, h: e.h })
+    else zRogu(e.id, e.sciana, e.x, e.w, e.y, e.h, Math.max(20, e.d))
   }
   return wynik
 }
 
-export function koliduje(p: Projekt, sciana: number, r: Prost, bez?: string) {
+export function koliduje(p: Projekt, sciana: number, r: Prost, bez?: string, glebokosc?: number) {
   if (r.x < -1 || r.x + r.w > p.sciany[sciana] + 1 || r.y < -1 || r.y + r.h > p.wysokosc + 1) return true
-  return przeszkody(p, sciana, bez).some((o) => nachodza(o, r))
+  return przeszkody(p, sciana, bez, glebokosc).some((o) => nachodza(o, r))
+}
+export const kolidujeModul = (p: Projekt, m: Modul) =>
+  obszary(p, m).some((o) => koliduje(p, o.sciana, { x: o.x, y: m.y, w: o.w, h: pelnaWysokosc(m) }, m.id, pelnaGlebokosc(m)))
+const kolidujeElement = (p: Projekt, e: ElementSciany) => koliduje(p, e.sciana, e, e.id, Math.max(2, e.d))
+export const wszystkoSieMiesci = (p: Projekt) => !p.moduly.some((m) => kolidujeModul(p, m)) && !p.elementy.some((e) => kolidujeElement(p, e))
+
+/** Szafki narożne zawsze trzymają się swojego rogu. */
+export function dosunRogi(p: Projekt) {
+  for (const m of p.moduly) if (m.rog) { m.sciana = 0; m.x = m.rog.strona === 'lewy' ? 0 : p.sciany[0] - m.w }
+}
+
+/** Zmienia szerokość ściany (i = 0…2) albo wysokość pomieszczenia (i = 3). Zwraca false, gdy meble się nie mieszczą. */
+export function zmienSciane(p: Projekt, i: number, v: number): boolean {
+  if (i === 3) p.wysokosc = v
+  else {
+    const d = v - p.sciany[i]
+    p.sciany[i] = v
+    // na lewej ścianie róg jest z prawej strony, więc meble trzymają się rogu
+    if (i === 1) for (const q of [...p.moduly, ...p.elementy]) if (q.sciana === 1) q.x += d
+  }
+  for (const e of p.elementy) if (e.typ === 'komin' && i === 3) e.h = v
+  dosunRogi(p)
+  return wszystkoSieMiesci(p)
 }
 
 const zaokr = (v: number, k = 10) => Math.round(v / k) * k
@@ -148,7 +188,8 @@ export function celeX(p: Projekt, sciana: number, bez?: string) {
 
 export function celeY(p: Projekt, sciana: number, bez?: string) {
   const c = [0, p.wysokosc]
-  for (const m of p.moduly) if (m.sciana === sciana && m.id !== bez) c.push(m.y, m.y + m.h)
+  for (const m of p.moduly) if (obszar(p, m, sciana) && m.id !== bez) c.push(m.y, m.y + m.h)
+  for (const e of p.elementy) if (e.sciana === sciana && e.id !== bez) c.push(e.y, e.y + e.h)
   if (p.kategoria === 'kuchnia') c.push(820, 1440, 2160)
   if (p.kategoria === 'lazienka') c.push(300, 800)
   return c
@@ -236,7 +277,7 @@ export function szafkaZProstokata(p: Projekt, sciana: number, r: Prost): Modul {
       m.sekcje = powtorz(n, (i) => {
         const front = r.w / n > 600 ? 'para' : strona(i, n)
         if (r.h < 1400 || !naPodlodze) return sekcja(r.w / n, [komora(naPodlodze && r.w / n > 340 && r.h > 260 ? 'buty' : 'polki', 300, Math.max(1, Math.round(r.h / 220)))], { front })
-        return sekcja(r.w / n, [komora('buty', 360, 2), komora('drazek', 1200), komora('polki', 320, 0)], { front })
+        return sekcja(r.w / n, r.w / n < 340 ? [komora('polki', 1800, 5)] : [komora('buty', 360, 2), komora('drazek', 1200), komora('polki', 320, 0)], { front })
       })
     }
   }
@@ -251,6 +292,8 @@ export interface Blad { tekst: string; /** na ile części podzielić sekcję, �
 export function sprawdz(p: Projekt, m: Modul, s: Sekcja, k: Komora, typ: TypWnetrza): Blad | null {
   const w = wyp(typ)
   const naz = `„${w.nazwa}”`
+  if (m.rog && !w.narozna) return { tekst: `${naz} nie pasuje do szafki narożnej. Wstaw to do szafki obok.` }
+  if (!m.rog && typ === 'karuzela') return { tekst: 'Półki obrotowe pasują tylko do szafki narożnej. Dodasz ją w zakładce Układ.' }
   if (m.d < w.d) return { tekst: `${naz} wymaga szafki o głębokości co najmniej ${w.d} mm. Ta ma ${m.d} mm.` }
   if (typ === 'zmywarka') {
     const miejsce = m.sekcje.length === 1 && s.komory.length === 1 ? m.w : s.w
@@ -300,7 +343,7 @@ export function wstaw(p: Projekt, m: Modul, s: Sekcja, k: Komora, typ: TypWnetrz
   if (w.n) {
     const doms: Partial<Record<TypWnetrza, number>> = {
       szuflady: Math.max(1, Math.min(5, Math.round(k.h / 220))), polki: Math.max(1, Math.min(8, Math.round(k.h / 360) - 1)),
-      cargo: k.h > 1200 ? 5 : 2, kosze: Math.max(1, Math.min(4, Math.round(k.h / 230))), buty: Math.max(1, Math.min(6, Math.round(k.h / 190))), sortownik: s.w > 500 ? 3 : 2, nerka: 2,
+      cargo: k.h > 1200 ? 5 : 2, karuzela: 2, kosze: Math.max(1, Math.min(4, Math.round(k.h / 230))), buty: Math.max(1, Math.min(6, Math.round(k.h / 190))), sortownik: s.w > 500 ? 3 : 2, nerka: 2,
     }
     k.n = doms[typ] ?? w.n[0]
   }
@@ -314,6 +357,7 @@ export function wstaw(p: Projekt, m: Modul, s: Sekcja, k: Komora, typ: TypWnetrz
 
 export function sprawdzWierzch(m: Modul, s: Sekcja, typ: TypNaWierzchu): Blad | null {
   const n = naW(typ)
+  if (m.rog) return { tekst: `„${n.nazwa}” postaw na zwykłej szafce obok narożnej.` }
   if (m.y + m.h > 1150) return { tekst: `„${n.nazwa}” pasuje tylko na niską szafkę.` }
   if ((typ === 'zlew' || typ === 'plyta') && !m.blat) return { tekst: `„${n.nazwa}” wymaga blatu. Włącz blat w zakładce Wymiary.` }
   if (s.w < n.w - 2) return { tekst: `„${n.nazwa}” wymaga szafki szerokiej na co najmniej ${n.w + 36} mm.` }
@@ -322,6 +366,7 @@ export function sprawdzWierzch(m: Modul, s: Sekcja, typ: TypNaWierzchu): Blad | 
 }
 
 export function podzielSekcje(p: Projekt, m: Modul, s: Sekcja, n = 2) {
+  if (m.rog) return false
   const t = grubKorpusu(p, m)
   const w = Math.floor((s.w - (n - 1) * t) / n)
   if (w < MIN_SEKCJA) return false
@@ -382,7 +427,7 @@ export function granice(p: Projekt, m: Modul) {
   const t = grubKorpusu(p, m)
   const minW = m.sekcje.length * MIN_SEKCJA + (m.sekcje.length + 1) * t
   const minH = Math.max(...m.sekcje.map((s) => s.komory.reduce((a, k) => a + (wyp(k.typ).stala ?? MIN_KOMORA), 0) + (s.komory.length + 1) * t)) + m.cokol
-  return { minW: Math.ceil(Math.max(150, minW)), minH: Math.ceil(Math.max(150, minH)) }
+  return { minW: Math.ceil(Math.max(150, m.rog ? minRamie(m.d) : minW)), minH: Math.ceil(Math.max(150, minH)) }
 }
 
 /** Wyposażenie, które po zmianie wymiarów przestało się mieścić. */
@@ -396,3 +441,175 @@ export function ostrzezenia(p: Projekt, m: Modul): { tekst: string }[] {
   }
   return wynik
 }
+
+/* ---------- szafki narożne ---------- */
+
+export const minRamie = (d: number) => d + 200
+export const stronaRogu = (sciana: number, prawaKrawedz: boolean): Rog['strona'] | null =>
+  sciana === 0 ? (prawaKrawedz ? 'prawy' : 'lewy') : sciana === 1 ? (prawaKrawedz ? 'lewy' : null) : prawaKrawedz ? null : 'prawy'
+/** Rogi, które istnieją przy obecnym układzie ścian. */
+export const rogiProjektu = (p: Projekt): Rog['strona'][] => (p.uklad === 'prosta' ? [] : p.uklad === 'L' ? ['lewy'] : ['lewy', 'prawy'])
+
+/** Odległość od rogu do najbliższej rzeczy na ścianie, w pasie wysokości y…y+h. */
+function wolneOdRogu(p: Projekt, strona: Rog['strona'], sciana: number, y: number, h: number) {
+  const W = p.sciany[sciana]
+  const odPrawej = (sciana === 0) === (strona === 'prawy')
+  let v = W
+  for (const o of przeszkody(p, sciana)) if (!o.rog && o.y < y + h - 1 && y < o.y + o.h - 1) v = Math.min(v, odPrawej ? W - o.x - o.w : o.x)
+  return Math.max(0, v)
+}
+
+export type WariantRogu = 'dolna' | 'gorna' | 'wysoka'
+export const wariantyRogu = (p: Projekt): WariantRogu[] => (p.kategoria === 'szafa' ? ['wysoka'] : ['dolna', 'gorna', 'wysoka'])
+export const NAZWY_WARIANTU: Record<WariantRogu, string> = { dolna: 'Dolna', gorna: 'Górna', wysoka: 'Wysoka' }
+
+function pasRogu(p: Projekt, strona: Rog['strona'], w: WariantRogu): { y: number; h: number } {
+  const boczna = strona === 'lewy' ? 1 : 2
+  // narożna przejmuje wysokość szafek, które już stoją obok
+  const pasuje = (m: Modul) => !m.rog && (m.sciana === 0 || m.sciana === boczna) && (w === 'gorna' ? m.y >= 900 : m.y < 1 && (w === 'dolna' ? m.h < 1150 : m.h >= 1150))
+  const odl = (m: Modul) => (m.sciana === 0) === (strona === 'lewy') ? m.x : p.sciany[m.sciana] - m.x - m.w
+  const s = p.moduly.filter(pasuje).sort((a, b) => odl(a) - odl(b))[0]
+  if (s) return { y: s.y, h: s.h }
+  return w === 'dolna' ? { y: 0, h: 820 } : w === 'gorna' ? { y: 1440, h: 720 } : { y: 0, h: Math.min(p.kategoria === 'kuchnia' ? 2160 : 2300, p.wysokosc - 50) }
+}
+
+/** Tworzy szafkę narożną w podanym pasie wysokości. `ramie` to długość narysowana na ścianie `sciana`. */
+export function szafkaNarozna(p: Projekt, strona: Rog['strona'], y: number, h: number, ramie?: { sciana: number; w: number }): Modul | Blad {
+  const boczna = strona === 'lewy' ? 1 : 2
+  const m = szafkaZProstokata(p, 0, { x: 0, y, w: 900, h })
+  const sasiad = p.moduly.find((q) => !q.rog && Math.abs(q.y - y) < 2 && Math.abs(q.h - h) < 2 && (q.sciana === 0 || q.sciana === boczna))
+  if (sasiad) Object.assign(m, { d: sasiad.d, cokol: sasiad.cokol, blat: sasiad.blat, led: sasiad.led, plyty: { ...sasiad.plyty } })
+  const gorna = y >= 900
+  const typowe = m.d + (gorna ? 280 : p.kategoria === 'szafa' ? 400 : 340)
+  const dobierz = (sciana: number): number | null => {
+    const wolne = wolneOdRogu(p, strona, sciana, y, h + (m.blat ? BLAT : 0))
+    if (wolne < minRamie(m.d)) return null
+    const cel = ramie?.sciana === sciana ? Math.max(minRamie(m.d), ramie.w) : typowe
+    // mała szczelina do sąsiada znika, narożna dochodzi do niego
+    return wolne < cel || wolne - cel < 150 ? Math.min(wolne, cel + 150) : cel
+  }
+  const w = dobierz(0), w2 = dobierz(boczna)
+  if (w === null || w2 === null) {
+    const sc = w === null ? 0 : boczna
+    return { tekst: `Szafka narożna potrzebuje co najmniej ${minRamie(m.d)} mm od rogu. Na ścianie ${['głównej', 'lewej', 'prawej'][sc]} jest ${Math.round(wolneOdRogu(p, strona, sc, y, h))} mm.` }
+  }
+  return naNarozna(p, m, strona, w, w2)
+}
+
+/** Przerabia zwykłą szafkę na narożną. */
+function naNarozna(p: Projekt, m: Modul, strona: Rog['strona'], w: number, w2: number): Modul {
+  m.sciana = 0
+  m.w = Math.round(w)
+  m.rog = { strona, w2: Math.round(w2), front: m.y >= 900 || p.kategoria === 'szafa' ? 'ukosny' : 'lamany' }
+  m.przesuwne = 0
+  const wh = m.h - m.cokol
+  const komory = p.kategoria === 'szafa' && m.h > 1500 ? [komora('drazek', wh - 480), komora('polki', 380, 0)]
+    : p.kategoria === 'kuchnia' && m.y < 1 && m.h < 1150 ? [komora('karuzela', wh, 2)]
+      : [komora('polki', wh, Math.max(1, Math.round(wh / 360) - 1))]
+  m.sekcje = [sekcja(900, komory, { front: 'prawe' })]
+  dosunRogi({ ...p, moduly: [m] })
+  przelicz(p, m)
+  return m
+}
+
+/** Odsuwa szafki od rogu, aż zmieści się ramię narożnej. Gdy brakuje ściany, zwęża najszerszą z nich. */
+function zrobMiejsce(p: Projekt, strona: Rog['strona'], sciana: number, ile: number, y: number, h: number): string {
+  const W = p.sciany[sciana]
+  const odPrawej = (sciana === 0) === (strona === 'prawy')
+  const odl = (q: { x: number; w: number }) => (odPrawej ? W - q.x - q.w : q.x)
+  const wPasie = (q: { y: number; h: number }) => q.y < y + h - 1 && y < q.y + q.h - 1
+  const rzad = p.moduly.filter((q) => !q.rog && q.sciana === sciana && wPasie({ y: q.y, h: pelnaWysokosc(q) })).sort((a, b) => odl(a) - odl(b))
+  if (!rzad.length) return ''
+  const ids = new Set(rzad.map((m) => m.id))
+  const koniec = Math.min(W, ...przeszkody(p, sciana, undefined, Math.max(...rzad.map(pelnaGlebokosc))).filter((o) => !ids.has(o.id) && wPasie(o) && odl(o) >= odl(rzad[0])).map(odl))
+  const start = rzad.map(odl)
+  // każda szafka zostaje na miejscu, chyba że poprzednia ją wypycha
+  const ustaw = () => {
+    let poz = ile
+    rzad.forEach((m, i) => {
+      const s = Math.max(start[i], poz)
+      m.x = odPrawej ? W - s - m.w : s
+      poz = s + m.w
+    })
+    const ost = rzad[rzad.length - 1]
+    return Math.round(odl(ost) + ost.w - koniec)
+  }
+  const brak = ustaw()
+  if (brak <= 0) return ''
+  for (const m of [...rzad].sort((a, b) => b.w - a.w)) {
+    if (m.w - brak < Math.max(300, granice(p, m).minW)) continue
+    const n = structuredClone(m)
+    n.w -= brak
+    przelicz(p, n)
+    if (ostrzezenia(p, n).length > ostrzezenia(p, m).length || n.sekcje.some((q) => q.naWierzchu && sprawdzWierzch(n, q, q.naWierzchu))) continue
+    Object.assign(m, n)
+    ustaw()
+    return `Żeby zmieścić narożną, zwęziłem szafkę obok o ${brak} mm, do ${Math.round(m.w)} mm.`
+  }
+  return ''
+}
+
+/** Wstawia narożną; gdy sąsiedzi stoją za blisko rogu, odsuwa ich albo zwęża. */
+export function dodajNarozna(p: Projekt, strona: Rog['strona'], wariant: WariantRogu): { id: string; uwaga: string } | Blad {
+  const { y, h } = pasRogu(p, strona, wariant)
+  const boczna = strona === 'lewy' ? 1 : 2
+  const jest = p.moduly.some((m) => m.rog?.strona === strona && m.y < y + h - 1 && y < m.y + m.h - 1)
+  if (jest) return { tekst: 'W tym rogu stoi już szafka narożna na tej wysokości.' }
+  let m = szafkaNarozna(p, strona, y, h)
+  let uwaga = ''
+  if ('tekst' in m) {
+    const wzor = szafkaNarozna({ ...p, moduly: [], elementy: [] }, strona, y, h)
+    if ('tekst' in wzor) return { tekst: 'Ściany są za krótkie na szafkę narożną.' }
+    const sasiad = p.moduly.find((q) => !q.rog && Math.abs(q.y - y) < 2 && Math.abs(q.h - h) < 2)
+    const ile = wzor.w + (sasiad ? sasiad.d - wzor.d : 0)
+    uwaga = [0, boczna].map((s) => zrobMiejsce(p, strona, s, ile, y, h)).filter(Boolean).join(' ')
+    m = szafkaNarozna(p, strona, y, h)
+    if ('tekst' in m) return m
+  }
+  p.moduly.push(m)
+  if (!wszystkoSieMiesci(p)) return { tekst: 'W tym rogu brakuje miejsca. Wydłuż ścianę albo zwęź lub usuń którąś szafkę obok.' }
+  return { id: m.id, uwaga }
+}
+
+/** Narysowany prostokąt: przy rogu pomieszczenia powstaje szafka narożna, a reszta długości staje się zwykłą szafką. */
+export function narysowane(p: Projekt, sciana: number, r: Prost): Modul[] | Blad {
+  const strona = r.x < 2 ? stronaRogu(sciana, false) : r.x + r.w > p.sciany[sciana] - 2 ? stronaRogu(sciana, true) : null
+  if (!strona || !rogiProjektu(p).includes(strona)) return [szafkaZProstokata(p, sciana, r)]
+  const d = szafkaZProstokata(p, sciana, r).d
+  const typowe = d + (r.y >= 900 ? 280 : p.kategoria === 'szafa' ? 400 : 340)
+  const dluga = r.w - typowe >= 300
+  const m = szafkaNarozna(p, strona, r.y, r.h, { sciana, w: dluga ? typowe : r.w })
+  if ('tekst' in m) return m
+  const ramie = obszary(p, m).find((o) => o.sciana === sciana)!
+  const reszta = r.w - ramie.w
+  if (reszta < 150) return [m]
+  return [m, szafkaZProstokata(p, sciana, { ...r, w: reszta, x: ramie.x > 1 ? r.x : ramie.w })]
+}
+
+export function zamienNaNarozna(p: Projekt, m: Modul, strona: Rog['strona']): Blad | null {
+  const bez = { ...p, moduly: p.moduly.filter((q) => q.id !== m.id) }
+  const n = szafkaNarozna(bez, strona, m.y, m.h, { sciana: m.sciana, w: m.w })
+  if ('tekst' in n) return n
+  Object.assign(m, { ...n, id: m.id, plyty: m.plyty })
+  return kolidujeModul(p, m) ? { tekst: 'W tym rogu brakuje miejsca na szafkę narożną.' } : null
+}
+/** Przy którym rogu stoi zwykła szafka, jeśli w ogóle. */
+export function rogSzafki(p: Projekt, m: Modul): Rog['strona'] | null {
+  if (m.rog) return null
+  const s = m.x < 2 ? stronaRogu(m.sciana, false) : m.x + m.w > p.sciany[m.sciana] - 2 ? stronaRogu(m.sciana, true) : null
+  return s && rogiProjektu(p).includes(s) ? s : null
+}
+
+/* ---------- okna, drzwi, kominy ---------- */
+
+export function nowyElement(p: Projekt, sciana: number, typ: TypElementu): ElementSciany | Blad {
+  const w = elem(typ)
+  const W = p.sciany[sciana]
+  for (const szer of [w.w, Math.round(w.w * 0.75), Math.round(w.w * 0.5)]) {
+    const e: ElementSciany = { id: nowyId(), typ, sciana, x: 0, y: w.y, w: Math.min(szer, W), h: w.h ? Math.min(w.h, p.wysokosc - w.y - 50) : p.wysokosc, d: w.d }
+    // najpierw środek ściany, potem przy sąsiadach
+    for (const x of [Math.round((W - e.w) / 20) * 10, ...celeX(p, sciana).flatMap((c) => [c, c - e.w])]) if (!kolidujeElement(p, { ...e, x })) return { ...e, x }
+  }
+  return { tekst: `Na tej ścianie nie ma wolnego miejsca na ${w.biernik}. Przesuń albo usuń szafki.` }
+}
+export const elementPasuje = (p: Projekt, e: ElementSciany) => !kolidujeElement(p, e)

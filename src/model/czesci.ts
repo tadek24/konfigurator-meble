@@ -1,7 +1,7 @@
 import { gruboscPlyty } from './dekory'
 import { wyp } from './katalog'
-import type { Modul, Projekt, Sekcja, Wykonczenie } from './typy'
-import { BLAT, bezKorpusu, grubKorpusu, otwartaKomora, plytaModulu, polozenia, wlasnyFront, type PolozenieKomory } from './uklad'
+import type { Modul, Projekt, Rog, Sekcja, Wykonczenie } from './typy'
+import { BLAT, bezKorpusu, grubKorpusu, obszar, otwartaKomora, plytaModulu, polozenia, wlasnyFront, type PolozenieKomory } from './uklad'
 
 /**
  * Jedno źródło prawdy o budowie szafki: z tych części powstaje i model 3D, i lista formatek.
@@ -12,7 +12,8 @@ export type Mat =
   | 'okucie' | 'drut' | 'stal' | 'czarne' | 'szkloCzarne' | 'szklo' | 'lustro' | 'biale' | 'szare' | 'hdf' | 'led' | 'tkanina' | 'ekran' | 'ciemne'
 
 export type Ruch =
-  | { typ: 'zawias'; x: number; z: number; kat: number }
+  /** kat0 = ustawienie drzwi w planie, rodzic = skrzydło, do którego są przykręcone (drzwi łamane) */
+  | { typ: 'zawias'; x: number; z: number; kat: number; kat0?: number; rodzic?: number }
   | { typ: 'klapa'; y: number; z: number; kier: 1 | -1 }
   /** po = rusza dopiero, gdy drzwi są otwarte */
   | { typ: 'wysuw'; dz: number; po?: boolean }
@@ -32,11 +33,14 @@ export interface Plyta {
   okl: string
   ruch?: number
   front?: boolean
+  /** kształt w planie [x, z]; pierwszy punkt widzi wszystkie pozostałe */
+  plan?: [number, number][]
   /** część gotowego akcesorium, nie trafia na listę formatek */
   gotowe?: boolean
 }
 export interface Detal {
-  k: 'box' | 'walec' | 'kula'
+  k: 'box' | 'walec' | 'kula' | 'bryla'
+  plan?: [number, number][]
   mat: Mat
   /** środek i rozmiar; dla walca sx = średnica, sy = długość */
   x: number; y: number; z: number
@@ -63,6 +67,7 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
   const b: Budowa = { hdf: [], plyty: [], detale: [], ruchy: [], okucia: [] }
   const luzem = bezKorpusu(m)
   const usl: Os = p.uslojenie === 'pion' ? 'y' : 'x'
+  const przesuniecia = new Map<number, number>()
   const gl = m.przesuwne ? m.d - 85 : m.d // użyteczna głębokość wnętrza
 
   const okucie = (nazwa: string, ile = 1, jm?: string) => {
@@ -88,13 +93,13 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
   // pralka stoi na podłodze między bokami, zmywarka na własnych nóżkach za wspólnym cokołem
   const pralki = new Set(kom.filter((q) => q.komora.typ === 'pralka').map((q) => q.si))
   const bokDol = naNogach && !pralki.size ? m.cokol : 0
-  if (!luzem) for (const x of [0, m.w - t]) plyta('Bok', x, bokDol, 0, t, m.h - bokDol, m.d, 'y')
+  if (!luzem && !m.rog) for (const x of [0, m.w - t]) plyta('Bok', x, bokDol, 0, t, m.h - bokDol, m.d, 'y')
 
   const sekX = m.sekcje.map((_, i) => kom.find((q) => q.si === i)!)
-  if (dolne.size) sekX.forEach((q) => { if (!dolne.has(q.si)) plyta('Wieniec dolny', q.x0, m.cokol, 0, q.sekcja.w, t, m.d, 'x') })
+  if (m.rog) { /* korpus narożny niżej */ } else if (dolne.size) sekX.forEach((q) => { if (!dolne.has(q.si)) plyta('Wieniec dolny', q.x0, m.cokol, 0, q.sekcja.w, t, m.d, 'x') })
   else plyta('Wieniec dolny', t, m.cokol, 0, m.w - 2 * t, t, m.d, 'x')
 
-  if (luzem) { /* sprzęt podtrzymują sąsiednie szafki i blat */ } else if (m.blat && p.kategoria === 'kuchnia') {
+  if (luzem || m.rog) { /* sprzęt podtrzymują sąsiednie szafki i blat */ } else if (m.blat && p.kategoria === 'kuchnia') {
     plyta('Trawers', t, m.h - t, 0, m.w - 2 * t, t, 100, 'x')
     plyta('Trawers', t, m.h - t, m.d - 100, m.w - 2 * t, t, 100, 'x')
   } else plyta('Wieniec górny', t, m.h - t, 0, m.w - 2 * t, t, m.d, 'x')
@@ -103,10 +108,10 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
     const y = pralki.has(i) || pralki.has(i - 1) ? 0 : dolne.has(i) || dolne.has(i - 1) ? m.cokol : m.cokol + t
     plyta('Przegroda', sekX[i].x0 - t, y, 3, t, m.h - t - y, gl - 3, 'y')
   }
-  if (!luzem) box('hdf', m.w / 2, (m.h + m.cokol) / 2, 1.5, m.w - 6, m.h - m.cokol - 6, 3)
-  if (!luzem) b.hdf.push({ nazwa: 'Plecy', dl: m.h - m.cokol - 6, szer: m.w - 6 })
+  if (!luzem && !m.rog) box('hdf', m.w / 2, (m.h + m.cokol) / 2, 1.5, m.w - 6, m.h - m.cokol - 6, 3)
+  if (!luzem && !m.rog) b.hdf.push({ nazwa: 'Plecy', dl: m.h - m.cokol - 6, szer: m.w - 6 })
 
-  if (m.cokol > 0) {
+  if (m.cokol > 0 && !m.rog) {
     if (naNogach) {
       if (!luzem) okucie('Nóżka regulowana', m.w > 900 ? 6 : 4)
       for (const x of [60, m.w - 60]) for (const z of [70, m.d - 90]) pret('czarne', x, m.cokol / 2, z, 34, m.cokol, 'y')
@@ -198,6 +203,18 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
     return r
   }
 
+  /** Sąsiednie komory bez własnego frontu zakrywają jedne drzwi. */
+  const podDrzwiami = (s: Sekcja, qs: PolozenieKomory[], f: (od: PolozenieKomory, doo: PolozenieKomory) => void) => {
+    const zakryta = (q?: PolozenieKomory) => !!q && !wlasnyFront(m, q.komora) && !otwartaKomora(s, q.komora)
+    let start: PolozenieKomory | null = null
+    qs.forEach((q, i) => {
+      if (zakryta(q) && !start) start = q
+      if (start && !zakryta(qs[i + 1])) { f(start, q); start = null }
+    })
+  }
+
+  if (m.rog) { narozna(m.rog); return b }
+
   if (m.przesuwne) {
     const n = m.przesuwne, zak = 35
     const W = m.w - 2 * t
@@ -220,16 +237,7 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
   } else {
     for (let si = 0; si < m.sekcje.length; si++) {
       const s = m.sekcje[si]
-      const qs = kom.filter((q) => q.si === si)
-      let start: PolozenieKomory | null = null
-      qs.forEach((q, i) => {
-        const podDrzwiami = !wlasnyFront(m, q.komora) && !otwartaKomora(s, q.komora)
-        if (podDrzwiami && !start) start = q
-        const dalej = qs[i + 1]
-        if (start && (!podDrzwiami || !dalej || wlasnyFront(m, dalej.komora) || otwartaKomora(s, dalej.komora))) {
-          drzwi(s, start, q); start = null
-        }
-      })
+      podDrzwiami(s, kom.filter((q) => q.si === si), (od, doo) => drzwi(s, od, doo))
     }
   }
 
@@ -501,6 +509,125 @@ export function zbuduj(p: Projekt, m: Modul): Budowa {
   }
   return b
 
+  /* ---------- szafka narożna ---------- */
+  /** Rysowana jak dla lewego rogu; prawa jest jej lustrzanym odbiciem. */
+  function narozna(rog: Rog) {
+    const { w, d, h } = m, w2 = rog.w2, ukos = rog.front === 'ukosny'
+    type Plan = [number, number][]
+    // obrys wieńca, odsunięty od frontu o `cof`, między bokami
+    const obrys = (cof: number, luz = 0): Plan => {
+      const a = w - t - luz, c = w2 - t - luz, g = d - cof
+      if (!ukos) return [[3, 3], [a, 3], [a, g], [g, g], [g, c], [3, c]]
+      // skos frontu przycięty do boków
+      const k = (w2 - d) / (w - d), n = cof * Math.hypot(1, k)
+      const zNa = (x: number) => d + (w - x) * k - n
+      const xNa = (z: number) => w - (z + n - d) / k
+      return [[3, 3], [a, 3], [a, Math.min(zNa(a), c)], [Math.min(xNa(c), a), c], [3, c]]
+    }
+    const pozioma = (nazwa: string, y: number, cof: number, luz = 0) => {
+      const pl = obrys(cof, luz), xs = pl.map((q) => q[0]), zs = pl.map((q) => q[1])
+      plyta(nazwa, 3, y, 3, Math.max(...xs) - 3, t, Math.max(...zs) - 3, 'x', 'przód', { plan: pl })
+    }
+    const y0 = naNogach ? m.cokol : 0
+    plyta('Bok', w - t, y0, 0, t, h - y0, d, 'y')
+    plyta('Bok', 0, y0, w2 - t, d, h - y0, t, 'y')
+    const opis = ukos ? 'ściąć skos' : 'wyciąć naroże'
+    pozioma(`Wieniec dolny narożny, ${opis}`, m.cokol, 0)
+    pozioma(`Wieniec górny narożny, ${opis}`, h - t, 0)
+    const hp = h - m.cokol - 6, yp = (h + m.cokol) / 2
+    box('hdf', w / 2, yp, 1.5, w - 6, hp, 3); box('hdf', 1.5, yp, w2 / 2, 3, hp, w2 - 6)
+    b.hdf.push({ nazwa: 'Plecy', dl: hp, szer: w - 6 }, { nazwa: 'Plecy', dl: hp, szer: w2 - 6 })
+
+    if (m.cokol > 0) {
+      const r = d - 50, hc = m.cokol - 2, cok = (pl: Plan, dl: number) =>
+        plyta('Cokół', 0, 0, 0, dl, hc, t, 'x', 'dół', { dekor: df, plan: pl })
+      const kon = naNogach ? 0 : t
+      if (ukos) {
+        const dl = Math.hypot(w - r, w2 - r), nx = (w2 - r) / dl, nz = (w - r) / dl
+        cok([[w - kon, r], [r, w2 - kon], [r - nx * t, w2 - kon - nz * t], [w - kon - nx * t, r - nz * t]], dl)
+      } else {
+        cok([[r - t, r - t], [w - kon, r - t], [w - kon, r], [r - t, r]], w - kon - r + t)
+        cok([[r - t, r], [r, r], [r, w2 - kon], [r - t, w2 - kon]], w2 - kon - r)
+      }
+      if (naNogach) {
+        okucie('Nóżka regulowana', 6)
+        for (const [x, z] of [[60, 70], [w - 60, 70], [w - 60, d - 90], [60, w2 - 60], [d - 90, w2 - 60], [d - 110, d - 110]]) pret('czarne', x, m.cokol / 2, z, 34, m.cokol, 'y')
+      }
+    }
+
+    const s = m.sekcje[0]
+    podDrzwiami(s, kom, (od, doo) => {
+      const y0 = od.fy0 + SZ, y1 = doo.fy1 - SZ, dl = Math.min(p.uchwyt === 'krawedz' ? 200 : 192, y1 - y0 - 60), yu = wysY(y0, y1, dl)
+      if (ukos) {
+        // drzwi opisane na płasko wzdłuż x i ustawione pod skosem; w prawym rogu strony zamieniają się w odbiciu
+        const L = Math.hypot(w - d, w2 - d), prawe = (s.front !== 'lewe') === (rog.strona === 'lewy')
+        const kat0 = Math.atan2(w2 - d, w - d)
+        const px = prawe ? w : d, pz = prawe ? d : w2
+        const r = ruch({ typ: 'zawias', x: px, z: zF - GF, kat: prawe ? 1 : -1, kat0 })
+        przesuniecia.set(r, pz - d)
+        const a = prawe ? px - L + SZ + 12 : px + SZ + 12, c = prawe ? px - SZ - 12 : px + L - SZ - 12
+        plytaFrontu('Drzwi skośne', a, c, y0, y1, s.wyk, r)
+        uchwyt(prawe ? a + 40 : c - 40, yu, true, dl, r, prawe ? a : c, 0)
+        okucie('Zawias do szafki narożnej ukośnej', ileZawiasow(y1 - y0))
+      } else {
+        const A = ruch({ typ: 'zawias', x: w - SZ, z: zF, kat: 1 })
+        plytaFrontu('Drzwi łamane', d + GF, w - SZ, y0, y1, s.wyk, A)
+        const o = d + GF + tf
+        const B = ruch({ typ: 'zawias', x: o, z: o, kat: 1, kat0: Math.PI / 2, rodzic: A })
+        const c = o - 3, a = 2 * o - o - (w2 - SZ - o)
+        plytaFrontu('Drzwi łamane', a, c, y0, y1, s.wyk, B)
+        uchwyt(a + 40, yu, true, dl, B, a, 0)
+        okucie('Zawias 165° do drzwi łamanych', ileZawiasow(y1 - y0)); okucie('Zawias łączący drzwi łamane', ileZawiasow(y1 - y0))
+      }
+    })
+
+    for (const q of kom) {
+      const { komora: k, y0, y1 } = q, hk = y1 - y0
+      if (q.ki > 0) pozioma(`Półka stała narożna, ${opis}`, y0 - t, 0)
+      if (k.typ === 'polki') {
+        for (let i = 1; i <= k.n; i++) pozioma(`Półka narożna, ${opis}`, y0 + (hk + t) * (i / (k.n + 1)) - t, 22, 1)
+        if (k.n) okucie('Podpórka półki', 6 * k.n)
+      } else if (k.typ === 'karuzela') {
+        const c = Math.min(w, w2) * 0.48, R = c - 30
+        pret('okucie', c, (y0 + y1) / 2, c, 24, hk - 4, 'y')
+        for (let i = 0; i < k.n; i++) {
+          const y = y0 + 45 + ((hk - 60) * i) / k.n
+          const luk = (r: number): Plan => Array.from({ length: 28 }, (_, j) => { const f = Math.PI / 2 + (j / 27) * Math.PI * 1.5; return [c + Math.cos(f) * r, c + Math.sin(f) * r] })
+          const caly = (r: number): Plan => Array.from({ length: 36 }, (_, j) => { const f = (j / 36) * Math.PI * 2; return [c + Math.cos(f) * r, c + Math.sin(f) * r] })
+          const pl: Plan = ukos ? [[c, c], ...caly(Math.min(R, 300)), caly(Math.min(R, 300))[0]] : [[c, c], ...luk(R)]
+          b.detale.push({ k: 'bryla', mat: 'szare', plan: pl, x: 0, y, z: 0, sx: 0, sy: 16, sz: 0 })
+          // relingi wzdłuż krawędzi półki
+          for (let j = 1; j < pl.length - 1; j++) {
+            const [ax, az] = pl[j], [bx, bz] = pl[j + 1], dx = bx - ax, dz = bz - az, dl = Math.hypot(dx, dz), g = 2
+            b.detale.push({ k: 'bryla', mat: 'drut', plan: [[ax, az], [bx, bz], [bx - (dz / dl) * g * 2, bz + (dx / dl) * g * 2], [ax - (dz / dl) * g * 2, az + (dx / dl) * g * 2]], x: 0, y: y + 58, z: 0, sx: 0, sy: 6, sz: 0 })
+          }
+        }
+        okucie(`Półki obrotowe do szafki narożnej ${Math.round(w)} × ${Math.round(w2)} mm, ${k.n} szt.`)
+      } else if (k.typ === 'drazek') {
+        const y = y1 - 60
+        pret('okucie', (d / 2 + w - t) / 2, y, d / 2, 26, w - t - d / 2, 'x')
+        pret('okucie', d / 2, y, (d + w2 - t) / 2, 26, w2 - t - d, 'z')
+        ubrania(d * 0.95, w - t, y, d / 2, hk)
+        okucie(`Drążek ${Math.round(w - t - d / 2)} mm z uchwytami`); okucie(`Drążek ${Math.round(w2 - t - d)} mm z uchwytami`)
+      }
+    }
+    if (m.led) {
+      const y = m.y > 900 ? m.cokol - 3 : h - t - 3
+      box('led', w / 2 + 40, y, d - 60, w - 140, 5, 12); box('led', d - 60, y, w2 / 2 + 40, 12, 5, w2 - 140)
+      okucie('Taśma LED z profilem', Math.round((w + w2 - 2 * d) / 100) / 10 + 1, 'm'); okucie('Zasilacz LED z włącznikiem')
+    }
+    // oś zawiasu leży na froncie korpusu, a drzwi opisano na wysokości prostego frontu
+    for (const e of [...b.plyty, ...b.detale]) if (e.ruch !== undefined && przesuniecia.has(e.ruch)) e.z += przesuniecia.get(e.ruch)!
+    for (const [r, dz] of przesuniecia) (b.ruchy[r] as { z: number }).z += dz
+    if (rog.strona === 'prawy') odbij()
+  }
+  function odbij() {
+    const W = m.w
+    for (const e of b.plyty) { e.x = W - e.x - e.sx; if (e.plan) e.plan = e.plan.map(([x, z]) => [W - x, z]) }
+    for (const e of b.detale) { e.x = W - e.x; if (e.plan) e.plan = e.plan.map(([x, z]) => [W - x, z]) }
+    for (const r of b.ruchy) { if (r.typ === 'zawias') { r.x = W - r.x; r.kat = -r.kat; if (r.kat0) r.kat0 = -r.kat0 } }
+  }
+
   /* ---------- pomocnicze kształty ---------- */
   function kosz(cx: number, y: number, cz: number, w: number, h: number, d: number, r?: number) {
     box('szare', cx, y + 3, cz, w, 5, d, r)
@@ -577,25 +704,31 @@ export interface Blat {
   sciana: number; x0: number; x1: number; y: number; d: number; dekor: string
   wyciecia: { x0: number; x1: number; z0: number; z1: number }[]
   moduly: string[]
+  skosy?: [number, number][][]
 }
 
 /** Sąsiadujące szafki o tej samej wysokości dostają jeden wspólny blat. */
 export function blaty(p: Projekt): Blat[] {
   const wynik: Blat[] = []
   for (let s = 0; s < 3; s++) {
-    const ms = p.moduly.filter((m) => m.sciana === s && m.blat).sort((a, b) => a.x - b.x)
-    for (const m of ms) {
+    const ms = p.moduly.flatMap((m) => { const o = m.blat && obszar(p, m, s); return o ? [{ m, x: o.x, w: o.w }] : [] }).sort((a, b) => a.x - b.x)
+    for (const { m, x, w } of ms) {
       const y = m.y + m.h
       const dek = plytaModulu(p, m, 'blat')
       let d = m.d + 42
       if (Math.abs(d - 600) < 5) d = 600
-      const wyc = polozenia(p, m).filter((q) => q.ki === 0 && q.sekcja.naWierzchu === 'zlew').map((q) => {
+      const wyc = m.rog ? [] : polozenia(p, m).filter((q) => q.ki === 0 && q.sekcja.naWierzchu === 'zlew').map((q) => {
         const c = wycieciaZlewu(q); return { ...c, x0: c.x0 + m.x, x1: c.x1 + m.x }
       })
       const ost = wynik.at(-1)
-      if (ost && ost.sciana === s && Math.abs(ost.x1 - m.x) < 2 && ost.y === y && ost.d === d && ost.dekor === dek) {
-        ost.x1 = m.x + m.w; ost.wyciecia.push(...wyc); ost.moduly.push(m.id)
-      } else wynik.push({ sciana: s, x0: m.x, x1: m.x + m.w, y, d, dekor: dek, wyciecia: wyc, moduly: [m.id] })
+      if (ost && ost.sciana === s && Math.abs(ost.x1 - x) < 2 && ost.y === y && ost.d === d && ost.dekor === dek) {
+        ost.x1 = x + w; ost.wyciecia.push(...wyc); ost.moduly.push(m.id)
+      } else wynik.push({ sciana: s, x0: x, x1: x + w, y, d, dekor: dek, wyciecia: wyc, moduly: [m.id] })
+      // przy ukośnym froncie blat zachodzi na skos
+      if (s === 0 && m.rog?.front === 'ukosny') {
+        const l = m.rog.strona === 'lewy', pl: [number, number][] = [[d, d], [m.w, d], [d, m.rog.w2]]
+        wynik.at(-1)!.skosy = [...(wynik.at(-1)!.skosy ?? []), l ? pl : pl.map(([a, c]) => [p.sciany[0] - a, c])]
+      }
     }
   }
   // w rogu blat ściany bocznej kończy się na krawędzi blatu ściany głównej

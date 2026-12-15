@@ -7,7 +7,7 @@ export type TypWnetrza =
   | 'puste' | 'polki' | 'szuflady' | 'drazek' | 'pantograf' | 'spodnie' | 'kosze' | 'buty'
   | 'cargo' | 'sortownik' | 'nerka' | 'ociekarka' | 'wino'
   | 'piekarnik' | 'mikrofala' | 'zmywarka' | 'lodowka' | 'okap' | 'pralka'
-  | 'pranie' | 'wieszaki'
+  | 'pranie' | 'wieszaki' | 'karuzela'
 
 export type TypNaWierzchu = 'zlew' | 'plyta' | 'umywalka' | 'siedzisko' | 'tv'
 
@@ -57,7 +57,25 @@ export interface Modul {
   przesuwne: number
   przesuwneLustro: boolean
   plyty: Partial<Record<Rola, string>>
+  /** szafka narożna na dwie ściany: w to ramię na ścianie głównej, w2 na bocznej */
+  rog?: Rog
   sekcje: Sekcja[]
+}
+
+export interface Rog { strona: 'lewy' | 'prawy'; w2: number; front: 'lamany' | 'ukosny' }
+
+export type TypElementu = 'okno' | 'drzwi' | 'przejscie' | 'komin' | 'grzejnik'
+/** Okno, drzwi, komin… czyli to, co jest na ścianie, zanim staną meble. */
+export interface ElementSciany {
+  id: string
+  typ: TypElementu
+  sciana: number
+  x: number
+  y: number
+  w: number
+  h: number
+  /** ile wystaje ze ściany */
+  d: number
 }
 
 export type TypUchwytu = 'reling' | 'krawedz' | 'galka' | 'listwa' | 'brak'
@@ -76,5 +94,6 @@ export interface Projekt {
   uchwyt: TypUchwytu
   okucia: KolorOkuc
   moduly: Modul[]
+  elementy: ElementSciany[]
   uwagi: string
 }

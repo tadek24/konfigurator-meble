@@ -1,5 +1,5 @@
 import type { Prost } from '../model/uklad'
-import { BLAT, polozenia, przeszkody } from '../model/uklad'
+import { BLAT, obszar, polozenia, przeszkody } from '../model/uklad'
 import type { Stan } from '../store'
 
 export interface Nakladka {
@@ -7,6 +7,7 @@ export interface Nakladka {
   rzut: (sciana: number, x: number, y: number, z?: number) => [number, number]
   widoczna: boolean
   rysowany: Prost | null
+  ciagnieSciane: number | null
   kursor: { x: number; y: number } | null
   ciecie: { sciana: number; modul: string; sekcja: string; komora: string; x: number; y: number; a: [number, number, number, number]; wym: [number, number]; pion: boolean } | null
   otwarcie: number
@@ -93,9 +94,10 @@ function rysunek(g: CanvasRenderingContext2D, n: Nakladka) {
   miarka(g, [x0, yMiarki], [x1, yMiarki], W, false, n.kursor?.x ?? null)
   miarka(g, [xMiarki, y0], [xMiarki, yg], H, true, n.kursor?.y ?? null)
 
-  const ms = p.moduly.filter((m) => m.sciana === sciana)
+  // narożna liczy się ramieniem, które stoi przy tej ścianie
+  const ms = p.moduly.flatMap((m) => { const o = obszar(p, m, sciana); return o ? [{ ...m, x: o.x, w: o.w, id: m.id }] : [] })
   // łańcuch wymiarów stojących szafek pod podłogą
-  const stoja = ms.filter((m) => m.y < 1).sort((a, b) => a.x - b.x)
+  const stoja = [...ms.filter((m) => m.y < 1), ...p.elementy.filter((e) => e.sciana === sciana && e.y < 1).map((e) => ({ x: e.x, w: e.w }))].sort((a, b) => a.x - b.x)
   let ost = 0
   for (const m of stoja) {
     if (m.x - ost > 15) wymiar(g, rz(ost, 0)[0], y0 + 22, rz(m.x, 0)[0], y0 + 22, String(Math.round(m.x - ost)), '#7b8589')
@@ -107,6 +109,24 @@ function rysunek(g: CanvasRenderingContext2D, n: Nakladka) {
   for (const m of ms.filter((q) => q.y >= 1)) {
     const [a, b] = rz(m.x, m.y + m.h + (m.blat ? BLAT : 0)), [c] = rz(m.x + m.w, 0)
     if (!ms.some((q) => q !== m && q.y >= m.y + m.h - 1 && q.y < m.y + m.h + 120 && q.x < m.x + m.w && m.x < q.x + q.w)) wymiar(g, a, b - 14, c, b - 14, String(m.w), GRAFIT, p.kolorSciany)
+  }
+
+  for (const e of p.elementy) if (e.sciana === sciana && e.id === n.stan.element) {
+    const [a, b] = rz(e.x, e.y + e.h), [c, d] = rz(e.x + e.w, e.y)
+    if (e.x > 30) wymiar(g, x0, (b + d) / 2, a, (b + d) / 2, String(Math.round(e.x)), CZERWONY, p.kolorSciany)
+    if (W - e.x - e.w > 30) wymiar(g, c, (b + d) / 2, x1, (b + d) / 2, String(Math.round(W - e.x - e.w)), CZERWONY, p.kolorSciany)
+    if (e.y > 30) wymiar(g, (a + c) / 2, y0, (a + c) / 2, d, String(Math.round(e.y)), CZERWONY, p.kolorSciany)
+  }
+  // uchwyty ściany
+  if (n.stan.narzedzie === 'szafka') {
+    const [hx, hy] = rz(sciana === 1 ? 0 : W, H / 2), [gx, gy] = rz(W / 2, H)
+    for (const [x, y, pion, i] of [[hx, hy, true, sciana], [gx, gy, false, 3]] as const) {
+      const akt = n.ciagnieSciane === i
+      g.fillStyle = akt ? ZOLTY : '#fff'; g.strokeStyle = GRAFIT; g.lineWidth = 1.5
+      const [a, b] = pion ? [10, 30] : [30, 10]
+      g.beginPath(); g.roundRect(x - a / 2, y - b / 2, a, b, 3); g.fill(); g.stroke()
+      if (akt) napis(g, String(i === 3 ? H : W), pion ? x + (sciana === 1 ? 34 : -34) : x, pion ? y : y + 22, { tlo: ZOLTY, rozm: 15 })
+    }
   }
 
   // strefa rogu zajęta przez sąsiednią ścianę
@@ -141,15 +161,22 @@ function rysunek(g: CanvasRenderingContext2D, n: Nakladka) {
 
 function zaznaczenie(g: CanvasRenderingContext2D, n: Nakladka) {
   const s = n.stan, p = s.projekt!
-  const m = p.moduly.find((q) => q.id === s.modul)
-  if (!m || (s.widok === 'rysunek' && m.sciana !== s.sciana)) return
   const plaski = s.widok === 'rysunek'
-  const z = plaski ? 0 : n.otwarcie > 0.1 ? m.d : m.d + 20
+  const el = p.elementy.find((q) => q.id === s.element)
+  const m0 = p.moduly.find((q) => q.id === s.modul)
+  if (!m0 && !el) return
+  if (m0?.rog && !plaski) { zaznaczenieRogu(g, n); return }
+  const ob = m0 && obszar(p, m0, plaski ? s.sciana : m0.sciana)
+  if (m0 && !ob) return
+  const m = m0 ? { ...m0, x: ob!.x, w: ob!.w, sciana: plaski ? s.sciana : m0.sciana } : { ...el!, blat: false, rog: undefined }
+  if (plaski && m.sciana !== s.sciana) return
+  const z = plaski ? 0 : el && !m0 ? Math.max(15, m.d) : n.otwarcie > 0.1 ? m.d : m.d + 20
   const pk = (x: number, y: number, zz = z) => n.rzut(m.sciana, m.x + x, m.y + y, zz)
   const wielokat = (pts: [number, number][]) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath() }
 
-  if (s.komora && (s.zakladka === 'wnetrze' || s.zakladka === 'dodatki')) {
-    const q = polozenia(p, m).find((a) => a.komora.id === s.komora)
+  if (m0 && s.komora && (s.zakladka === 'wnetrze' || s.zakladka === 'dodatki')) {
+    const q0 = polozenia(p, m0).find((a) => a.komora.id === s.komora)
+    const q = q0 && (m0.rog ? { ...q0, x0: 18, x1: m.w - 18 } : q0)
     if (q) { wielokat([pk(q.x0, q.y0), pk(q.x1, q.y0), pk(q.x1, q.y1), pk(q.x0, q.y1)]); g.fillStyle = 'rgba(255,203,31,.2)'; g.fill(); g.strokeStyle = ZOLTY; g.lineWidth = 2; g.stroke() }
   }
   const rogi: [number, number][] = [pk(0, 0), pk(m.w, 0), pk(m.w, m.h), pk(0, m.h)]
@@ -160,7 +187,9 @@ function zaznaczenie(g: CanvasRenderingContext2D, n: Nakladka) {
 
   if (plaski) {
     if (s.narzedzie === 'szafka') {
-      const u: [number, number][] = [pk(0, m.h / 2), pk(m.w, m.h / 2), pk(m.w / 2, m.h)]
+      const u: [number, number][] = [pk(m.w / 2, m.h)]
+      if (!m.rog || m.x > 1) u.push(pk(0, m.h / 2))
+      if (!m.rog || m.x < 1) u.push(pk(m.w, m.h / 2))
       if (m.y > 1) u.push(pk(m.w / 2, 0))
       for (const [x, y] of u) { g.fillStyle = ZOLTY; g.strokeStyle = GRAFIT; g.lineWidth = 1.5; g.fillRect(x - 5, y - 5, 10, 10); g.strokeRect(x - 5, y - 5, 10, 10) }
     }
@@ -170,4 +199,25 @@ function zaznaczenie(g: CanvasRenderingContext2D, n: Nakladka) {
     const opis = (a: [number, number], b: [number, number], t: string) => { if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 40) napis(g, t, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { tlo: ZOLTY }) }
     opis(pk(0, 0), pk(m.w, 0), String(m.w)); opis(pk(m.w, 0), pk(m.w, m.h), String(m.h)); opis(pk(m.w, m.h), pk(m.w, m.h, 0), String(m.d))
   }
+}
+
+/** Narożna w 3D: obrys w planie na górze i dole szafki. */
+function zaznaczenieRogu(g: CanvasRenderingContext2D, n: Nakladka) {
+  const m = n.stan.projekt!.moduly.find((q) => q.id === n.stan.modul)!
+  const { w, d, h } = m, w2 = m.rog!.w2, f = d + 20
+  const lewy = m.rog!.strona === 'lewy'
+  const plan: [number, number][] = m.rog!.front === 'ukosny' ? [[w, 0], [w, d], [d, w2], [0, w2]] : [[w, 0], [w, f], [f, f], [f, w2], [0, w2]]
+  const pk = (i: number, y: number) => n.rzut(0, m.x + (lewy ? plan[i][0] : w - plan[i][0]), m.y + y, plan[i][1])
+  const linie = () => {
+    g.beginPath()
+    for (const y of [0, h]) plan.forEach((_, i) => { const [a, b] = pk(i, y); i ? g.lineTo(a, b) : g.moveTo(a, b) })
+    plan.forEach((_, i) => { const [a, b] = pk(i, 0), [c, e] = pk(i, h); g.moveTo(a, b); g.lineTo(c, e) })
+    g.stroke()
+  }
+  g.lineJoin = 'round'
+  g.strokeStyle = 'rgba(35,40,43,.5)'; g.lineWidth = 4; linie()
+  g.strokeStyle = ZOLTY; g.lineWidth = 2.2; linie()
+  const opis = (a: [number, number], b: [number, number], t: number) => napis(g, String(Math.round(t)), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { tlo: ZOLTY })
+  const o = plan.length - 1
+  opis(n.rzut(0, m.x + (lewy ? 0 : w), m.y + h, 0), pk(0, h), w); opis(n.rzut(0, m.x + (lewy ? 0 : w), m.y + h, 0), pk(o, h), w2); opis(pk(1, 0), pk(1, h), h)
 }
